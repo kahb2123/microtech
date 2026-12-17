@@ -1,0 +1,15 @@
+admin@microtech.com / admin123
+
+Tidb password:QHDjBfn9v4k3URCQ
+
+HOST:gateway01.eu-central-1.prod.aws.tidbcloud.com
+
+PORT:4000
+
+USERNAME:LgYjvB5nP55xzww.root
+
+PASSWORD:QHDjBfn9v4k3URCQ
+
+DATABASE:sys
+
+CA:<CA_PATH>

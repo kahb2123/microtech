@@ -1,0 +1,120 @@
+import { useState, useEffect } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import API from "../services/api";
+import { useAuth } from "../context/AuthContext";
+import { Menu, X, LogOut, BarChart3, Package, ShoppingCart, CreditCard, Users, Shield, Bell, TrendingUp, DollarSign, Building2, HardDrive, Mail } from "lucide-react";
+import { formatCurrency } from "../utils/badge";
+
+const adminLinks = [
+  { name: "Dashboard", href: "/admin", icon: <BarChart3 size={20} /> },
+  { name: "Staff", href: "/admin/users", icon: <Shield size={20} /> },
+  { name: "Products", href: "/admin/products", icon: <Package size={20} /> },
+  { name: "Categories", href: "/admin/categories", icon: <HardDrive size={20} /> },
+  { name: "Inventory", href: "/admin/inventory", icon: <Building2 size={20} /> },
+  { name: "Orders", href: "/admin/orders", icon: <ShoppingCart size={20} /> },
+  { name: "Sales", href: "/admin/sales", icon: <TrendingUp size={20} /> },
+  { name: "Purchases", href: "/admin/purchases", icon: <CreditCard size={20} /> },
+  { name: "Suppliers", href: "/admin/suppliers", icon: <Users size={20} /> },
+  { name: "Customers", href: "/admin/customers", icon: <Users size={20} /> },
+  { name: "Finance", href: "/admin/finance", icon: <DollarSign size={20} /> },
+  { name: "Reports", href: "/admin/reports", icon: <Shield size={20} /> },
+  { name: "Contacts", href: "/admin/contacts", icon: <Mail size={20} /> },
+];
+
+const AdminLayout = ({ children }) => {
+  const { user, logout } = useAuth();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [location.pathname]);
+
+  const handleLogout = () => {
+    logout();
+    navigate("/admin/login");
+  };
+
+  return (
+    <div className="min-h-screen bg-light">
+      {sidebarOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          className="fixed inset-0 z-20 bg-black/40 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+      <aside className={`fixed inset-y-0 left-0 z-30 w-[240px] bg-primary border-r border-primary transition-transform duration-300 lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="flex flex-col h-full">
+          <div className="flex items-center justify-between h-16 px-6 border-b border-primary bg-primary">
+            <Link to="/admin" className="flex items-center gap-2">
+              <img src="/logo.jpg" alt="MicroTech Computers Logo" className="w-10 h-10 rounded-full object-cover" />
+              <span className="font-bold text-white">MicroTech</span>
+            </Link>
+            <button type="button" aria-label="Close navigation menu" className="lg:hidden text-white" onClick={() => setSidebarOpen(false)}>
+              <X size={22} />
+            </button>
+          </div>
+          <nav className="flex-1 px-4 py-4 space-y-1 overflow-y-auto">
+            {adminLinks.map((link) => (
+              <Link
+                key={link.name}
+                to={link.href}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                  location.pathname === link.href ? "bg-white text-primary" : "text-white/90 hover:bg-white/10 hover:text-white"
+                }`}
+              >
+                {link.icon}
+                {link.name}
+              </Link>
+            ))}
+          </nav>
+          <div className="border-t border-white/20 p-4">
+            <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-white hover:bg-white/10 transition-colors">
+              <LogOut size={20} />
+              Logout
+            </button>
+            <p className="text-xs text-white/80 text-center mt-2">{user?.name || "Admin User"}</p>
+          </div>
+        </div>
+      </aside>
+
+      <div className="flex min-h-screen min-w-0 flex-col lg:ml-[240px]">
+        <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-primary bg-primary px-3 sm:px-6">
+          <button type="button" aria-label="Open navigation menu" aria-expanded={sidebarOpen} className="text-white lg:hidden" onClick={() => setSidebarOpen((o) => !o)}>
+            <Menu size={22} />
+          </button>
+          <div className="min-w-0">
+            <div className="hidden sm:flex items-center text-sm">
+              <span className="text-white">{new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            <button className="relative p-2 text-white hover:text-white transition-colors lg:hidden">
+              <Bell size={20} />
+              <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>
+            </button>
+            <div className="flex items-center gap-3 px-2 py-1 rounded-lg hover:bg-white/10 transition-colors">
+              <div className="text-right hidden sm:block">
+                <p className="text-sm font-semibold text-white">{user?.name || "Admin User"}</p>
+                <p className="text-xs text-white/80 capitalize">{user?.role_id === 1 ? "Super Admin" : "Staff"}</p>
+              </div>
+              <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-primary text-xs font-bold">
+                {user?.name?.charAt(0) || "A"}
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="min-w-0 flex-1 px-3 pt-0 sm:px-4 lg:px-6">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+};
+
+export default AdminLayout;

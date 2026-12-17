@@ -1,0 +1,140 @@
+const { query, transaction } = require("../config/db");
+const { success, error } = require("../utils/apiResponse");
+const {
+  aggregateItems,
+  lockInventory,
+  adjustOnHand,
+  inventoryError,
+} = require("../services/inventoryService");
+
+const saleCreate = async (req, res, next) => {
+  try {
+    const {
+      customer_id, sale_date, payment_method, amount_paid = 0, items,
+      discount = 0, delivery_fee = 0, tax_amount = 0,
+    } = req.body;
+    if (!Array.isArray(items) || !items.length || !sale_date) {
+      return error(res, "Sale date and at least one product are required", 400);
+    }
+
+    const saleItems = aggregateItems(items);
+    const amountPaid = Number(amount_paid);
+    const discountAmount = Number(discount);
+    const deliveryFee = Number(delivery_fee);
+    const taxAmount = Number(tax_amount);
+    if (![amountPaid, discountAmount, deliveryFee, taxAmount].every(Number.isFinite) ||
+        amountPaid < 0 || discountAmount < 0 || deliveryFee < 0 || taxAmount < 0) {
+      return error(res, "Sale amounts must be non-negative numbers", 400);
+    }
+
+    await transaction(async (conn) => {
+      const productLines = [];
+      let subtotal = 0;
+      let estimatedCogs = 0;
+      for (const item of saleItems) {
+        const stock = await lockInventory(conn, item.product_id);
+        if (!stock.is_active) throw inventoryError(`Product ${stock.name} is archived`, 409);
+        const available = Number(stock.quantity_on_hand) - Number(stock.quantity_reserved);
+        if (available < item.quantity) throw inventoryError(`Insufficient available stock for ${stock.name}`, 409);
+        const unitPrice = Number(stock.selling_price);
+        const unitCost = Number(stock.quantity_on_hand) > 0
+          ? Number(stock.cost_value) / Number(stock.quantity_on_hand)
+          : 0;
+        productLines.push({ ...item, name: stock.name, unitPrice, unitCost });
+        subtotal += unitPrice * item.quantity;
+        estimatedCogs += unitCost * item.quantity;
+      }
+
+      const totalAmount = subtotal + taxAmount + deliveryFee - discountAmount;
+      if (totalAmount < 0 || amountPaid > totalAmount) {
+        throw inventoryError("Sale totals and payment amount are invalid");
+      }
+      const remainingBalance = totalAmount - amountPaid;
+      const paymentStatus = remainingBalance === 0
+        ? "Paid"
+        : amountPaid > 0 ? "Partially Paid" : "Unpaid";
+      const saleNumber = `SAL${Date.now()}`;
+      const [saleResult] = await conn.query(
+        `INSERT INTO sales
+          (sale_number, customer_id, sale_date, subtotal, discount, tax_amount, delivery_fee,
+           total_amount, cogs, payment_method, payment_status, amount_paid, remaining_balance, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          saleNumber, customer_id || null, sale_date, subtotal, discountAmount, taxAmount,
+          deliveryFee, totalAmount, estimatedCogs, payment_method || null, paymentStatus,
+          amountPaid, remainingBalance, req.user.id,
+        ]
+      );
+      const saleId = saleResult.insertId;
+
+      for (const item of productLines) {
+        await conn.query(
+          `INSERT INTO sale_items
+            (sale_id, product_id, quantity, unit_price, total_price, cost_price, total_cost)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [
+            saleId, item.product_id, item.quantity, item.unitPrice,
+            item.unitPrice * item.quantity, item.unitCost, item.unitCost * item.quantity,
+          ]
+        );
+        await adjustOnHand(conn, {
+          productId: item.product_id,
+          delta: -item.quantity,
+          movementType: "Sale",
+          reason: "Sale completed",
+          referenceType: "sale",
+          referenceId: saleId,
+          referenceNumber: saleNumber,
+          userId: req.user.id,
+        });
+      }
+
+      await conn.query(
+        `INSERT INTO income_records
+          (reference_type, reference_id, category, description, amount, income_date, payment_method, customer_id, recorded_by)
+         VALUES ('sale', ?, 'Product Sales', 'Product sale', ?, ?, ?, ?, ?)`,
+        [saleId, totalAmount, sale_date, payment_method || null, customer_id || null, req.user.id]
+      );
+      await conn.query(
+        `INSERT INTO financial_transactions
+          (account_id, transaction_type, amount, reference_type, reference_id, description, transaction_date, recorded_by)
+         VALUES ((SELECT id FROM accounts WHERE type = 'Cash' LIMIT 1), 'Receipt', ?, 'sale', ?, 'Sale receipt', ?, ?)`,
+        [amountPaid, saleId, sale_date, req.user.id]
+      );
+    });
+    return success(res, null, "Sale completed and inventory updated", 201);
+  } catch (err) { next(err); }
+};
+
+const saleList = async (req, res, next) => {
+  try {
+    const [rows] = await query(
+      `SELECT s.*, c.first_name, c.last_name, c.phone
+       FROM sales s
+       LEFT JOIN customers c ON c.id = s.customer_id
+       ORDER BY s.created_at DESC`
+    );
+    return success(res, rows);
+  } catch (err) { next(err); }
+};
+
+const saleGet = async (req, res, next) => {
+  try {
+    const [sales] = await query(
+      "SELECT * FROM sales WHERE id = ? OR sale_number = ?",
+      [req.params.id, req.params.id]
+    );
+    if (!sales.length) return error(res, "Sale not found", 404);
+    const sale = sales[0];
+    const [items] = await query(
+      `SELECT si.*, COALESCE(NULLIF(p.name, ''), CONCAT_WS(' ', p.brand, p.model)) as name, p.sku
+       FROM sale_items si
+       LEFT JOIN products p ON p.id = si.product_id
+       WHERE si.sale_id = ?`,
+      [sale.id]
+    );
+    return success(res, { ...sale, items });
+  } catch (err) { next(err); }
+};
+
+module.exports = { saleCreate, saleList, saleGet };

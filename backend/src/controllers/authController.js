@@ -1,0 +1,61 @@
+const { query } = require("../config/db");
+const { signToken } = require("../utils/jwt");
+const { hashPassword, comparePassword } = require("../utils/password");
+const { success, error } = require("../utils/apiResponse");
+const { BaseModel } = require("../models/baseModel");
+
+const login = async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) return error(res, "Email and password required", 400);
+
+    const [users] = await query("SELECT u.*, r.name as role_name FROM users u LEFT JOIN roles r ON u.role_id = r.id WHERE u.email = ?", [email]);
+    if (!users.length) return error(res, "Invalid credentials", 401);
+    const user = users[0];
+    if (!user.is_active) return error(res, "Account deactivated", 403);
+
+    const match = await comparePassword(password, user.password_hash);
+    if (!match) return error(res, "Invalid credentials", 401);
+
+    await query("UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?", [user.id]);
+
+    const token = signToken({
+      id: user.id,
+      email: user.email,
+      role: user.role_name || `role_${user.role_id}`,
+      role_id: user.role_id,
+      first_name: user.first_name,
+      last_name: user.last_name,
+    });
+
+    await query(
+      "INSERT INTO audit_logs (user_id, action, entity_type, entity_id, ip_address) VALUES (?, ?, ?, ?, ?)",
+      [user.id, "login", "users", user.id, req.ip]
+    );
+
+    return success(res, { token, user: { id: user.id, name: `${user.first_name} ${user.last_name}`, email: user.email, role_id: user.role_id } }, "Login successful");
+  } catch (err) { next(err); }
+};
+
+const me = async (req, res, next) => {
+  try {
+    const [users] = await query("SELECT id, first_name, last_name, email, phone, role_id, is_active FROM users WHERE id = ?", [req.user.id]);
+    if (!users.length) return error(res, "User not found", 404);
+    const user = users[0];
+    return success(res, { user: { id: user.id, name: `${user.first_name} ${user.last_name}`, email: user.email, phone: user.phone, role_id: user.role_id, is_active: user.is_active } });
+  } catch (err) { next(err); }
+};
+
+const logout = async (req, res, next) => {
+  try {
+    if (req.user) {
+      await query(
+        "INSERT INTO audit_logs (user_id, action, entity_type, entity_id, ip_address) VALUES (?, ?, ?, ?, ?)",
+        [req.user.id, "logout", "users", req.user.id, req.ip]
+      );
+    }
+    return success(res, null, "Logged out");
+  } catch (err) { next(err); }
+};
+
+module.exports = { login, me, logout };
