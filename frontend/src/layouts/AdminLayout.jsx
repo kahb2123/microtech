@@ -6,26 +6,28 @@ import { Menu, X, LogOut, BarChart3, Package, ShoppingCart, CreditCard, Users, S
 import { formatCurrency } from "../utils/badge";
 
 const adminLinks = [
-  { name: "Dashboard", href: "/admin", icon: <BarChart3 size={20} /> },
-  { name: "Staff", href: "/admin/users", icon: <Shield size={20} /> },
-  { name: "Products", href: "/admin/products", icon: <Package size={20} /> },
-  { name: "Categories", href: "/admin/categories", icon: <HardDrive size={20} /> },
-  { name: "Inventory", href: "/admin/inventory", icon: <Building2 size={20} /> },
-  { name: "Orders", href: "/admin/orders", icon: <ShoppingCart size={20} /> },
-  { name: "Sales", href: "/admin/sales", icon: <TrendingUp size={20} /> },
-  { name: "Purchases", href: "/admin/purchases", icon: <CreditCard size={20} /> },
-  { name: "Suppliers", href: "/admin/suppliers", icon: <Users size={20} /> },
-  { name: "Customers", href: "/admin/customers", icon: <Users size={20} /> },
-  { name: "Finance", href: "/admin/finance", icon: <DollarSign size={20} /> },
-  { name: "Reports", href: "/admin/reports", icon: <Shield size={20} /> },
-  { name: "Contacts", href: "/admin/contacts", icon: <Mail size={20} /> },
+  { name: "Dashboard", href: "/admin", icon: <BarChart3 size={20} />, permission: "view_dashboard" },
+  { name: "Staff", href: "/admin/users", icon: <Shield size={20} />, permission: "manage_users" },
+  { name: "Products", href: "/admin/products", icon: <Package size={20} />, permission: "manage_products" },
+  { name: "Categories", href: "/admin/categories", icon: <HardDrive size={20} />, permission: "manage_categories" },
+  { name: "Inventory", href: "/admin/inventory", icon: <Building2 size={20} />, permission: "manage_inventory" },
+  { name: "Orders", href: "/admin/orders", icon: <ShoppingCart size={20} />, permission: "manage_orders" },
+  { name: "Sales", href: "/admin/sales", icon: <TrendingUp size={20} />, permission: "manage_sales" },
+  { name: "Purchases", href: "/admin/purchases", icon: <CreditCard size={20} />, permission: "manage_purchases" },
+  { name: "Suppliers", href: "/admin/suppliers", icon: <Users size={20} />, permission: "manage_suppliers" },
+  { name: "Customers", href: "/admin/customers", icon: <Users size={20} />, permission: "manage_customers" },
+  { name: "Finance", href: "/admin/finance", icon: <DollarSign size={20} />, permission: "manage_finance" },
+  { name: "Reports", href: "/admin/reports", icon: <Shield size={20} />, permission: "view_reports" },
+  { name: "Contacts", href: "/admin/contacts", icon: <Mail size={20} />, permission: "manage_contacts" },
 ];
 
 const AdminLayout = ({ children }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+
+  const visibleLinks = adminLinks.filter((link) => hasPermission(link.permission));
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -58,7 +60,7 @@ const AdminLayout = ({ children }) => {
             </button>
           </div>
           <nav className="flex-1 px-4 py-4 space-y-1 overflow-y-auto">
-            {adminLinks.map((link) => (
+            {visibleLinks.map((link) => (
               <Link
                 key={link.name}
                 to={link.href}

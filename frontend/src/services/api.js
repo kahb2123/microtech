@@ -17,7 +17,9 @@ API.interceptors.response.use(
     if (err.response && err.response.status === 401) {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
-      if (window.location.pathname !== "/admin/login") window.location.href = "/admin/login";
+      if (window.location.pathname !== "/admin/login" && window.location.pathname !== "/staff/login") {
+        window.location.href = window.location.pathname.startsWith("/staff") ? "/staff/login" : "/admin/login";
+      }
     }
     return Promise.reject(err);
   }

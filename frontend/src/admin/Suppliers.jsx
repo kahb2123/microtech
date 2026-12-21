@@ -2,8 +2,11 @@ import { useState, useEffect } from "react";
 import API from "../services/api";
 import { Search, Plus } from "lucide-react";
 import { formatCurrency } from "../utils/badge";
+import { useAuth } from "../context/AuthContext";
 
 const AdminSuppliers = () => {
+  const { hasPermission } = useAuth();
+  const canManageSuppliers = hasPermission("manage_suppliers");
   const [suppliers, setSuppliers] = useState([]);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
@@ -14,7 +17,9 @@ const AdminSuppliers = () => {
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-dark">Suppliers</h1>
-        <button className="btn-primary flex items-center gap-2"><Plus size={18} className="mr-2" /> Add Supplier</button>
+        {canManageSuppliers && (
+          <button className="btn-primary flex items-center gap-2"><Plus size={18} className="mr-2" /> Add Supplier</button>
+        )}
       </div>
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">

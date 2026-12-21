@@ -1,8 +1,11 @@
 import { useState, useEffect } from "react";
 import API from "../services/api";
 import { Search, Plus, Trash2, Edit3 } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 
 const AdminCategories = () => {
+  const { hasPermission } = useAuth();
+  const canManageCategories = hasPermission("manage_categories");
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(false);
@@ -32,7 +35,9 @@ const AdminCategories = () => {
     <div className="p-3 sm:p-6">
       <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold text-dark">Categories</h1>
-        <button onClick={() => { setEditMode(false); setForm({ name: "", description: "", slug: "", is_active: true }); setModal(true); }} className="btn-primary w-full gap-2 px-4 py-2.5 sm:w-auto"><Plus size={18} /> Add Category</button>
+        {canManageCategories && (
+          <button onClick={() => { setEditMode(false); setForm({ name: "", description: "", slug: "", is_active: true }); setModal(true); }} className="btn-primary w-full gap-2 px-4 py-2.5 sm:w-auto"><Plus size={18} /> Add Category</button>
+        )}
       </div>
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
         <div className="category-table-container overflow-x-auto">
@@ -47,8 +52,12 @@ const AdminCategories = () => {
                   <td data-label="Description" className="text-sm text-gray-500">{c.description || "-"}</td>
                   <td data-label="Status" className="text-center text-sm"><span className={`px-2 py-0.5 rounded text-xs font-medium ${c.is_active?'bg-green-100 text-green-600':'bg-red-100 text-red-600'}`}>{c.is_active?'Active':'Inactive'}</span></td>
                   <td data-label="Action" className="text-sm text-right">
-                    <button onClick={() => { setEditMode(true); setForm({ ...c }); setSelected(c.id); setModal(true); }} className="text-primary hover:underline mr-2">Edit</button>
-                    <button onClick={() => remove(c.id)} className="text-gray-400 hover:text-red-500">Delete</button>
+                    {canManageCategories && (
+                      <>
+                        <button onClick={() => { setEditMode(true); setForm({ ...c }); setSelected(c.id); setModal(true); }} className="text-primary hover:underline mr-2">Edit</button>
+                        <button onClick={() => remove(c.id)} className="text-gray-400 hover:text-red-500">Delete</button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}

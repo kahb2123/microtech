@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import API from "../services/api";
 import { Eye, Plus, X } from "lucide-react";
 import { formatCurrency, badgeClass } from "../utils/badge";
+import { useAuth } from "../context/AuthContext";
 
 const responseList = (response) => response.data.data?.data || response.data.data || [];
 const localDate = () => {
@@ -20,6 +21,8 @@ const emptyPurchase = () => ({
 });
 
 const AdminPurchases = () => {
+  const { hasPermission } = useAuth();
+  const canManagePurchases = hasPermission("manage_purchases");
   const [purchases, setPurchases] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [products, setProducts] = useState([]);
@@ -131,9 +134,11 @@ const AdminPurchases = () => {
           <h1 className="text-2xl font-bold text-dark">Purchases</h1>
           <p className="text-sm text-gray-500">Create purchase orders and receive stock into Inventory.</p>
         </div>
-        <button onClick={openNewPurchase} className="btn-primary flex items-center justify-center gap-2">
-          <Plus size={18} /> New Purchase
-        </button>
+        {canManagePurchases && (
+          <button onClick={openNewPurchase} className="btn-primary flex items-center justify-center gap-2">
+            <Plus size={18} /> New Purchase
+          </button>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">

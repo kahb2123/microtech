@@ -3,6 +3,7 @@ import API from "../services/api";
 import { Search, Plus, X } from "lucide-react";
 import { formatCurrency } from "../utils/badge";
 import ProductImage from "../components/ProductImage";
+import { useAuth } from "../context/AuthContext";
 
 const emptyForm = {
   name: "",
@@ -27,6 +28,8 @@ const emptyForm = {
 const responseList = (response) => response.data.data?.data || response.data.data || [];
 
 const AdminProducts = () => {
+  const { hasPermission } = useAuth();
+  const canManageProducts = hasPermission("manage_products");
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [search, setSearch] = useState("");
@@ -171,9 +174,11 @@ const AdminProducts = () => {
           <h1 className="text-2xl font-bold text-dark">Products</h1>
           <p className="text-sm text-gray-500">Manage product details shown on the public store.</p>
         </div>
-        <button onClick={openCreate} className="btn-primary flex w-full items-center justify-center gap-2 sm:w-auto">
-          <Plus size={18} /> Add Product
-        </button>
+        {canManageProducts && (
+          <button onClick={openCreate} className="btn-primary flex w-full items-center justify-center gap-2 sm:w-auto">
+            <Plus size={18} /> Add Product
+          </button>
+        )}
       </div>
 
       <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
@@ -230,13 +235,17 @@ const AdminProducts = () => {
                     </span>
                   </td>
                   <td className="text-right text-sm">
-                    <button onClick={() => openEdit(product)} className="mr-3 text-primary hover:underline">Edit</button>
-                    <button
-                      onClick={() => toggleStatus(product)}
-                      className={product.is_active ? "text-red-600 hover:underline" : "text-green-700 hover:underline"}
-                    >
-                      {product.is_active ? "Archive" : "Restore"}
-                    </button>
+                    {canManageProducts && (
+                      <>
+                        <button onClick={() => openEdit(product)} className="mr-3 text-primary hover:underline">Edit</button>
+                        <button
+                          onClick={() => toggleStatus(product)}
+                          className={product.is_active ? "text-red-600 hover:underline" : "text-green-700 hover:underline"}
+                        >
+                          {product.is_active ? "Archive" : "Restore"}
+                        </button>
+                      </>
+                    )}
                   </td>
                 </tr>
               )) : (

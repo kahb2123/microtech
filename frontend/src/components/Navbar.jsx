@@ -1,11 +1,14 @@
-import { Link, useLocation } from "react-router-dom";
-import { Menu, X, ShoppingCart, Search } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Menu, X, ShoppingCart, Search, UserRound } from "lucide-react";
+import { useState } from "react";
 import { useCart } from "../hooks/useCart";
 
 const Navbar = () => {
   const location = useLocation();
   const { itemCount } = useCart();
   const isAdmin = location.pathname.startsWith("/admin");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const navigate = useNavigate();
 
   return (
     <nav className="fixed top-0 left-0 right-0 z-50 bg-white border-b border-gray-100">
@@ -33,8 +36,15 @@ const Navbar = () => {
             ))}
           </nav>
 
+          <Link
+            to="/staff/login"
+            className="hidden md:flex items-center gap-1.5 text-sm font-medium text-primary hover:text-primary/80 transition-colors whitespace-nowrap"
+          >
+            <UserRound size={16} /> Staff
+          </Link>
+
           <div className="flex items-center gap-4">
-            <button className="text-gray-400 hover:text-primary relative">
+            <button className="text-gray-400 hover:text-primary relative" onClick={() => navigate("/products?search=")}>
               <Search size={18} />
               <span className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full hidden md:block"></span>
             </button>
@@ -46,13 +56,18 @@ const Navbar = () => {
             </Link>
           </div>
 
-          <button className="md:hidden text-gray-600" id="mobile-menu-btn">
-            <Menu size={22} />
+          <button className="md:hidden text-gray-600" id="mobile-menu-btn" onClick={() => setMobileOpen(!mobileOpen)}>
+            {mobileOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
         </div>
       </div>
 
-      <div id="mobile-menu" className="md:hidden bg-white border-b border-gray-100 overflow-hidden transition-all max-h-0 duration-300">
+      <div
+        id="mobile-menu"
+        className={`md:hidden bg-white border-b border-gray-100 overflow-hidden transition-all duration-300 ease-in-out ${
+          mobileOpen ? "max-h-[400px]" : "max-h-0"
+        }`}
+      >
         <div className="px-4 py-3 space-y-3">
           {["Home", "Products", "Services", "About Us", "Contact"].map((item) => (
             <Link key={item} to={item === "Home" ? "/" : `/${item.toLowerCase().replace(" ", "-")}`} className="block px-4 py-2 text-gray-700 hover:bg-light hover:text-primary rounded-lg whitespace-nowrap">
@@ -60,6 +75,9 @@ const Navbar = () => {
             </Link>
           ))}
           <div className="pt-4">
+            <Link to="/staff/login" className="flex items-center gap-2 px-4 py-2 text-primary font-medium hover:bg-light rounded-lg">
+              <UserRound size={18} /> Staff Sign In
+            </Link>
             <Link to="/cart" className="flex items-center gap-2 px-4 py-2 text-gray-700 hover:bg-light rounded-lg">
               <ShoppingCart size={18} /> Cart ({itemCount})
             </Link>

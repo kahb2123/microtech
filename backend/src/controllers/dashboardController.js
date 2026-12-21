@@ -75,56 +75,53 @@ const dashboardOverview = async (req, res, next) => {
     const { startDate, endDate } = parseDateRange(req);
     const params = [startDate, endDate];
 
-    const [totalSalesRes] = await query(
-      `SELECT COALESCE(SUM(total_amount),0) as total, COUNT(*) as count FROM sales WHERE ${whereDate("sale_date", startDate, endDate)}`,
-      params
-    );
-    const [revenueRes] = await query(
-      `SELECT COALESCE(SUM(amount_paid),0) as total, COUNT(CASE WHEN amount_paid > 0 THEN 1 END) as count FROM sales WHERE ${whereDate("sale_date", startDate, endDate)}`,
-      params
-    );
-    const [cogsRes] = await query(
-      `SELECT COALESCE(SUM(cogs),0) as total FROM sales WHERE ${whereDate("sale_date", startDate, endDate)}`,
-      params
-    );
-    const [expRes] = await query(
-      `SELECT COALESCE(SUM(amount),0) as total FROM expenses WHERE expense_date BETWEEN ? AND ?`,
-      params
-    );
+    const [[salesAgg], [expRes], [inventoryRes], [pendingOrdersRes], [customersRes]] = await Promise.all([
+      query(
+        `SELECT COALESCE(SUM(total_amount),0) as total_sales,
+                COUNT(*) as sales_count,
+                COALESCE(SUM(amount_paid),0) as revenue,
+                COUNT(CASE WHEN amount_paid > 0 THEN 1 END) as payment_count,
+                COALESCE(SUM(cogs),0) as cogs
+         FROM sales WHERE ${whereDate("sale_date", startDate, endDate)}`,
+        params
+      ),
+      query(
+        `SELECT COALESCE(SUM(amount),0) as total FROM expenses WHERE expense_date BETWEEN ? AND ?`,
+        params
+      ),
+      query(
+        `SELECT
+          (SELECT COUNT(*) FROM products WHERE is_active = 1) as total_products,
+          (SELECT COALESCE(SUM(GREATEST(i.quantity_on_hand - i.quantity_reserved, 0)),0)
+             FROM products p JOIN inventory i ON i.product_id = p.id WHERE p.is_active = 1) as total_stock,
+          (SELECT COUNT(*)
+             FROM products p JOIN inventory i ON i.product_id = p.id
+             WHERE p.is_active = 1
+               AND GREATEST(i.quantity_on_hand - i.quantity_reserved, 0) > 0
+               AND GREATEST(i.quantity_on_hand - i.quantity_reserved, 0) <= i.min_stock_level) as low_stock_count`
+      ),
+      query(
+        `SELECT COALESCE(SUM(total_amount),0) as total, COUNT(*) as cnt FROM orders WHERE status IN ('Pending','Confirmed','Processing','Ready for Pickup','Out for Delivery') AND ${whereDate("created_at", startDate, endDate)}`,
+        params
+      ),
+      query(
+        `SELECT COUNT(*) as total_customers,
+                COUNT(CASE WHEN created_at BETWEEN ? AND ? THEN 1 END) as new_customers
+         FROM customers`,
+        params
+      ),
+    ]);
 
-    const totalSales = parseFloat(totalSalesRes[0].total) || 0;
-    const salesCount = parseInt(totalSalesRes[0].count) || 0;
-    const revenueReceived = parseFloat(revenueRes[0].total) || 0;
-    const paymentCount = parseInt(revenueRes[0].count) || 0;
-    const cogs = parseFloat(cogsRes[0].total) || 0;
-    const expenses = parseFloat(expRes[0].total) || 0;
+    const totalSales = parseFloat(salesAgg.total_sales) || 0;
+    const salesCount = parseInt(salesAgg.sales_count) || 0;
+    const revenueReceived = parseFloat(salesAgg.revenue) || 0;
+    const paymentCount = parseInt(salesAgg.payment_count) || 0;
+    const cogs = parseFloat(salesAgg.cogs) || 0;
+    const expenses = parseFloat(expRes.total) || 0;
 
     const grossProfit = totalSales - cogs;
     const netProfit = grossProfit - expenses;
     const profitMargin = totalSales > 0 ? (netProfit / totalSales) * 100 : 0;
-
-    const [productsRes] = await query("SELECT COUNT(*) as cnt FROM products WHERE is_active = 1");
-    const [stockRes] = await query(
-      `SELECT COALESCE(SUM(GREATEST(i.quantity_on_hand - i.quantity_reserved, 0)),0) as qty
-       FROM products p JOIN inventory i ON i.product_id = p.id
-       WHERE p.is_active = 1`
-    );
-    const [lowStockRes] = await query(
-      `SELECT COUNT(*) as cnt
-       FROM products p JOIN inventory i ON i.product_id = p.id
-       WHERE p.is_active = 1
-         AND GREATEST(i.quantity_on_hand - i.quantity_reserved, 0) > 0
-         AND GREATEST(i.quantity_on_hand - i.quantity_reserved, 0) <= i.min_stock_level`
-    );
-    const [pendingOrdersRes] = await query(
-      `SELECT COALESCE(SUM(total_amount),0) as total, COUNT(*) as cnt FROM orders WHERE status IN ('Pending','Confirmed','Processing','Ready for Pickup','Out for Delivery') AND ${whereDate("created_at", startDate, endDate)}`,
-      params
-    );
-    const [customersRes] = await query("SELECT COUNT(*) as cnt FROM customers");
-    const [newCustomersRes] = await query(
-      `SELECT COUNT(*) as cnt FROM customers WHERE created_at BETWEEN ? AND ?`,
-      params
-    );
 
     return success(res, {
       period: { startDate, endDate },
@@ -137,13 +134,13 @@ const dashboardOverview = async (req, res, next) => {
       operating_expenses: expenses,
       net_profit: netProfit,
       profit_margin: parseFloat(profitMargin.toFixed(2)),
-      total_products: parseInt(productsRes[0].cnt) || 0,
-      total_stock: parseInt(stockRes[0].qty) || 0,
-      low_stock_count: parseInt(lowStockRes[0].cnt) || 0,
-      pending_orders: parseInt(pendingOrdersRes[0].cnt) || 0,
-      pending_order_value: parseFloat(pendingOrdersRes[0].total) || 0,
-      total_customers: parseInt(customersRes[0].cnt) || 0,
-      new_customers: parseInt(newCustomersRes[0].cnt) || 0,
+      total_products: parseInt(inventoryRes.total_products) || 0,
+      total_stock: parseInt(inventoryRes.total_stock) || 0,
+      low_stock_count: parseInt(inventoryRes.low_stock_count) || 0,
+      pending_orders: parseInt(pendingOrdersRes.cnt) || 0,
+      pending_order_value: parseFloat(pendingOrdersRes.total) || 0,
+      total_customers: parseInt(customersRes.total_customers) || 0,
+      new_customers: parseInt(customersRes.new_customers) || 0,
     });
   } catch (err) { next(err); }
 };

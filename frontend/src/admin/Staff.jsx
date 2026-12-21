@@ -1,8 +1,11 @@
 import { useState, useEffect } from "react";
 import API from "../services/api";
 import { Plus, Trash2, X } from "lucide-react";
+import { useAuth } from "../context/AuthContext";
 
 const AdminStaff = () => {
+  const { hasPermission } = useAuth();
+  const canManageUsers = hasPermission("manage_users");
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(false);
@@ -16,7 +19,11 @@ const AdminStaff = () => {
 
   const loadUsers = () => {
     setLoading(true);
-    API.get("/staff").then((r) => { setUsers(r.data.data?.data || r.data.data || r.data || []); setLoading(false); });
+    API.get("/staff").then((r) => { setUsers(r.data.data?.data || r.data.data || r.data || []); setLoading(false); })
+      .catch((err) => {
+        setLoading(false);
+        alert(err.response?.data?.message || "Failed to load staff list");
+      });
   };
 
   const openCreate = () => {
@@ -61,7 +68,9 @@ const AdminStaff = () => {
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-dark">Staffes</h1>
-        <button onClick={openCreate} className="btn-primary flex items-center gap-2"><Plus size={18} className="mr-2" /> Add Staff</button>
+        {canManageUsers && (
+          <button onClick={openCreate} className="btn-primary flex items-center gap-2"><Plus size={18} className="mr-2" /> Add Staff</button>
+        )}
       </div>
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
@@ -77,8 +86,12 @@ const AdminStaff = () => {
                   <td className="text-sm text-gray-500">{u.role_name}</td>
                   <td className="text-center text-sm"><span className={`px-2 py-0.5 rounded text-xs font-medium ${u.is_active?'bg-green-100 text-green-600':'bg-red-100 text-red-600'}`}>{u.is_active?'Active':'Inactive'}</span></td>
                   <td className="text-sm text-right">
-                    <button onClick={() => openEdit(u)} className="text-primary hover:underline mr-2">Edit</button>
-                    <button onClick={() => deleteUser(u)} className="inline-flex items-center gap-1 text-red-500 hover:text-red-700"><Trash2 size={14} /> Delete</button>
+                    {canManageUsers && (
+                      <>
+                        <button onClick={() => openEdit(u)} className="text-primary hover:underline mr-2">Edit</button>
+                        <button onClick={() => deleteUser(u)} className="inline-flex items-center gap-1 text-red-500 hover:text-red-700"><Trash2 size={14} /> Delete</button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -105,8 +118,8 @@ const AdminStaff = () => {
                 <option value="1">Super Admin</option>
                 <option value="2">Administrator</option>
                 <option value="3">Inventory Manager</option>
-                <option value="4">Sales Staff</option>
-                <option value="5">Customer Support</option>
+                <option value="4">Sales Manager</option>
+                <option value="5">Accountant</option>
               </select></div>
                 <div className="sm:col-span-2"><label className="label">Password{!editMode ? " *" : ""} (leave blank to keep current)</label><input className="input" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required={!editMode} /></div>
             </div>

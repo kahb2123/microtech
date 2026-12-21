@@ -3,11 +3,14 @@ import { Link } from "react-router-dom";
 import API from "../services/api";
 import { AlertTriangle, ArrowDownToLine, ClipboardList, Plus, Search, X } from "lucide-react";
 import { formatCurrency } from "../utils/badge";
+import { useAuth } from "../context/AuthContext";
 
 const adjustmentTypes = ["Manual Adjustment", "Damaged", "Lost", "Customer Return", "Supplier Return"];
 const responseList = (response) => response.data.data?.data || response.data.data || [];
 
 const AdminInventory = () => {
+  const { hasPermission } = useAuth();
+  const canManageInventory = hasPermission("manage_inventory");
   const [items, setItems] = useState([]);
   const [minimums, setMinimums] = useState({});
   const [summary, setSummary] = useState({});
@@ -128,9 +131,11 @@ const AdminInventory = () => {
           <Link to="/admin/purchases" className="btn-outline flex items-center justify-center gap-2 px-4">
             <ArrowDownToLine size={17} /> Receive Purchase
           </Link>
-          <button onClick={() => setAdjustmentOpen(true)} className="btn-primary flex items-center justify-center gap-2">
-            <Plus size={18} /> Stock Adjustment
-          </button>
+          {canManageInventory && (
+            <button onClick={() => setAdjustmentOpen(true)} className="btn-primary flex items-center justify-center gap-2">
+              <Plus size={18} /> Stock Adjustment
+            </button>
+          )}
         </div>
       </div>
 

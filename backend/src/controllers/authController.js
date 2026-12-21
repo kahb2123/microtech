@@ -28,21 +28,63 @@ const login = async (req, res, next) => {
       last_name: user.last_name,
     });
 
+    const [permRows] = await query(
+      `SELECT p.name as permission FROM role_permissions rp
+       JOIN permissions p ON p.id = rp.permission_id
+       WHERE rp.role_id = ?`,
+      [user.role_id]
+    );
+    const permissions = permRows.map((r) => r.permission);
+
     await query(
       "INSERT INTO audit_logs (user_id, action, entity_type, entity_id, ip_address) VALUES (?, ?, ?, ?, ?)",
       [user.id, "login", "users", user.id, req.ip]
     );
 
-    return success(res, { token, user: { id: user.id, name: `${user.first_name} ${user.last_name}`, email: user.email, role_id: user.role_id } }, "Login successful");
+    return success(res, {
+      token,
+      user: {
+        id: user.id,
+        name: `${user.first_name} ${user.last_name}`,
+        email: user.email,
+        role_id: user.role_id,
+        role_name: user.role_name || `role_${user.role_id}`,
+        permissions,
+      },
+    }, "Login successful");
   } catch (err) { next(err); }
 };
 
 const me = async (req, res, next) => {
   try {
-    const [users] = await query("SELECT id, first_name, last_name, email, phone, role_id, is_active FROM users WHERE id = ?", [req.user.id]);
+    const [users] = await query(
+      `SELECT u.id, u.first_name, u.last_name, u.email, u.phone, u.role_id, u.is_active, r.name as role_name
+       FROM users u LEFT JOIN roles r ON u.role_id = r.id
+       WHERE u.id = ?`,
+      [req.user.id]
+    );
     if (!users.length) return error(res, "User not found", 404);
     const user = users[0];
-    return success(res, { user: { id: user.id, name: `${user.first_name} ${user.last_name}`, email: user.email, phone: user.phone, role_id: user.role_id, is_active: user.is_active } });
+
+    const [permRows] = await query(
+      `SELECT p.name as permission FROM role_permissions rp
+       JOIN permissions p ON p.id = rp.permission_id
+       WHERE rp.role_id = ?`,
+      [user.role_id]
+    );
+
+    return success(res, {
+      user: {
+        id: user.id,
+        name: `${user.first_name} ${user.last_name}`,
+        email: user.email,
+        phone: user.phone,
+        role_id: user.role_id,
+        role_name: user.role_name || `role_${user.role_id}`,
+        is_active: user.is_active,
+        permissions: permRows.map((r) => r.permission),
+      },
+    });
   } catch (err) { next(err); }
 };
 

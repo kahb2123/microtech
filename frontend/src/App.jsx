@@ -16,6 +16,7 @@ import Services from "./pages/customer/Services";
 // Admin pages
 import AdminLayout from "./layouts/AdminLayout";
 import AdminLogin from "./admin/Login";
+import StaffLogin from "./admin/StaffLogin";
 import AdminDashboard from "./admin/Dashboard";
 import AdminProducts from "./admin/Products";
 import AdminCategories from "./admin/Categories";
@@ -59,6 +60,7 @@ const App = () => {
 
               {/* Admin */}
               <Route path="/admin/login" element={<AdminLogin />} />
+              <Route path="/staff/login" element={<StaffLogin />} />
               <Route path="/admin/*" element={
                 <AdminProtected>
                   <AdminLayout>
