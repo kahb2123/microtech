@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import API from "../services/api";
-import { Eye, Plus, X } from "lucide-react";
+import { Eye, Pencil, Plus, Trash2, X } from "lucide-react";
 import { formatCurrency, badgeClass } from "../utils/badge";
 import { useAuth } from "../context/AuthContext";
 
@@ -29,7 +29,9 @@ const AdminPurchases = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [receiving, setReceiving] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const [modal, setModal] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [details, setDetails] = useState(null);
   const [form, setForm] = useState(emptyPurchase);
 
@@ -69,8 +71,33 @@ const AdminPurchases = () => {
   };
 
   const openNewPurchase = () => {
+    setEditingId(null);
     setForm(emptyPurchase());
     setModal(true);
+  };
+
+  const openEditPurchase = async (purchaseId) => {
+    try {
+      const response = await API.get(`/purchases/${purchaseId}`);
+      const purchase = response.data.data;
+      setEditingId(purchase.id);
+      setForm({
+        supplier_id: String(purchase.supplier_id),
+        purchase_date: purchase.purchase_date?.slice(0, 10) || localDate(),
+        payment_method: purchase.payment_method || "",
+        additional_costs: String(purchase.additional_costs ?? 0),
+        notes: purchase.notes || "",
+        items: (purchase.items || []).map((item) => ({
+          product_id: String(item.product_id),
+          quantity: String(item.quantity),
+          unit_cost: String(item.unit_cost),
+        })),
+      });
+      setDetails(null);
+      setModal(true);
+    } catch (err) {
+      alert(err.response?.data?.message || "Could not load purchase for editing");
+    }
   };
 
   const chooseProduct = (index, productId) => {
@@ -90,11 +117,11 @@ const AdminPurchases = () => {
     setForm({ ...form, items });
   };
 
-  const createPurchase = async (event) => {
+  const savePurchase = async (event) => {
     event.preventDefault();
     setSaving(true);
     try {
-      await API.post("/purchases", {
+      const payload = {
         ...form,
         supplier_id: Number(form.supplier_id),
         additional_costs: Number(form.additional_costs || 0),
@@ -103,13 +130,30 @@ const AdminPurchases = () => {
           quantity: Number(item.quantity),
           unit_cost: Number(item.unit_cost),
         })),
-      });
+      };
+      if (editingId) await API.put(`/purchases/${editingId}`, payload);
+      else await API.post("/purchases", payload);
       setModal(false);
+      setEditingId(null);
       await loadPurchases();
     } catch (err) {
-      alert(err.response?.data?.message || "Could not create purchase");
+      alert(err.response?.data?.message || `Could not ${editingId ? "update" : "create"} purchase`);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const deletePurchase = async (purchase) => {
+    if (!window.confirm(`Delete unreceived purchase ${purchase.purchase_number}? This cannot be undone.`)) return;
+    setDeleting(purchase.id);
+    try {
+      await API.delete(`/purchases/${purchase.id}`);
+      if (details?.id === purchase.id) setDetails(null);
+      await loadPurchases();
+    } catch (err) {
+      alert(err.response?.data?.message || "Could not delete purchase");
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -132,7 +176,7 @@ const AdminPurchases = () => {
       <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-dark">Purchases</h1>
-          <p className="text-sm text-gray-500">Create purchase orders and receive stock into Inventory.</p>
+          <p className="text-sm text-gray-500">Ordered purchases do not increase on-hand stock until you select Receive Stock.</p>
         </div>
         {canManagePurchases && (
           <button onClick={openNewPurchase} className="btn-primary flex items-center justify-center gap-2">
@@ -156,7 +200,17 @@ const AdminPurchases = () => {
                   <td className="text-center text-sm"><span className={`rounded px-2 py-1 text-xs font-medium ${badgeClass(purchase.payment_status)}`}>{purchase.payment_status || "Unpaid"}</span></td>
                   <td className="text-right text-sm">
                     <button onClick={() => showDetails(purchase.id)} className="mr-3 inline-flex items-center gap-1 text-primary hover:underline"><Eye size={15} /> Details</button>
-                    {["Ordered", "Partially Received"].includes(purchase.status) && (
+                    {canManagePurchases && purchase.status === "Ordered" && (
+                      <>
+                        <button onClick={() => openEditPurchase(purchase.id)} className="mr-3 inline-flex items-center gap-1 text-primary hover:underline">
+                          <Pencil size={14} /> Edit
+                        </button>
+                        <button disabled={deleting === purchase.id} onClick={() => deletePurchase(purchase)} className="mr-3 inline-flex items-center gap-1 text-red-600 hover:underline disabled:opacity-50">
+                          <Trash2 size={14} /> {deleting === purchase.id ? "Deleting..." : "Delete"}
+                        </button>
+                      </>
+                    )}
+                    {canManagePurchases && ["Ordered", "Partially Received"].includes(purchase.status) && (
                       <button disabled={receiving === purchase.id} onClick={() => receive(purchase)} className="text-green-700 hover:underline disabled:opacity-50">
                         {receiving === purchase.id ? "Receiving..." : "Receive Stock"}
                       </button>
@@ -174,10 +228,10 @@ const AdminPurchases = () => {
           <button type="button" className="fixed inset-0 bg-black/50" onClick={() => setModal(false)} aria-label="Close purchase form" />
           <div className="relative z-10 max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:p-6">
             <div className="mb-5 flex items-center justify-between">
-              <div><h2 className="text-xl font-bold text-dark">New Purchase</h2><p className="text-sm text-gray-500">Products must exist before a purchase can be received.</p></div>
+              <div><h2 className="text-xl font-bold text-dark">{editingId ? "Edit Purchase" : "New Purchase"}</h2><p className="text-sm text-gray-500">Products must exist before a purchase can be received.</p></div>
               <button type="button" onClick={() => setModal(false)} aria-label="Close" className="text-gray-400"><X size={22} /></button>
             </div>
-            <form onSubmit={createPurchase} className="space-y-5">
+            <form onSubmit={savePurchase} className="space-y-5">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="label">Supplier *</label>
@@ -213,7 +267,9 @@ const AdminPurchases = () => {
               <div className="flex items-center justify-between border-t pt-4"><span className="text-sm text-gray-500">Estimated total</span><strong className="text-lg text-dark">{formatCurrency(grandTotal)}</strong></div>
               <div className="flex justify-end gap-3">
                 <button type="button" onClick={() => setModal(false)} className="rounded-lg px-4 py-2 text-gray-600 hover:bg-gray-100">Cancel</button>
-                <button type="submit" disabled={saving} className="btn-primary px-5 disabled:opacity-60">{saving ? "Creating..." : "Create Purchase"}</button>
+                <button type="submit" disabled={saving} className="btn-primary px-5 disabled:opacity-60">
+                  {saving ? (editingId ? "Updating..." : "Creating...") : (editingId ? "Update Purchase" : "Create Purchase")}
+                </button>
               </div>
             </form>
           </div>

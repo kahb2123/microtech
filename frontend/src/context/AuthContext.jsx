@@ -10,21 +10,25 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const u = localStorage.getItem("user");
     if (u) {
-      const parsed = JSON.parse(u);
-      setUser(parsed);
-      if (!parsed.permissions || parsed.permissions.length === 0) {
-        API.get("/auth/me")
-          .then((r) => {
-            const fullUser = r.data.data?.user || r.data.data;
-            setUser(fullUser);
-            localStorage.setItem("user", JSON.stringify(fullUser));
-          })
-          .catch(() => {
-            localStorage.removeItem("user");
-            localStorage.removeItem("token");
-            setUser(null);
-          });
+      try {
+        setUser(JSON.parse(u));
+      } catch {
+        localStorage.removeItem("user");
+        localStorage.removeItem("token");
       }
+    }
+    // Always refresh permissions from the server so newly granted
+    // permissions (e.g. homepage CMS) appear without requiring logout/login
+    if (u && localStorage.getItem("token")) {
+      API.get("/auth/me")
+        .then((r) => {
+          const fullUser = r.data.data?.user || r.data.data;
+          setUser(fullUser);
+          localStorage.setItem("user", JSON.stringify(fullUser));
+        })
+        .catch(() => {
+          // Keep the cached user if the server is unreachable
+        });
     }
     setLoading(false);
   }, []);

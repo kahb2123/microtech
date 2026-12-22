@@ -1,5 +1,9 @@
 const { query } = require("../config/db");
 const { success, error } = require("../utils/apiResponse");
+const path = require("path");
+
+const toFlag = (value) => value === true || value === 1 || value === "1" || value === "true" ? 1 : 0;
+const getUploadedImageUrl = (file) => file ? `/uploads/${path.basename(file.filename)}` : null;
 
 const categoryList = async (req, res, next) => {
   try {
@@ -11,8 +15,11 @@ const categoryList = async (req, res, next) => {
 const categoryCreate = async (req, res, next) => {
   try {
     const { name, description, slug, is_active } = req.body;
-    const [result] = await query("INSERT INTO categories (name, description, slug, is_active) VALUES (?, ?, ?, ?)",
-      [name, description, slug, is_active === "true" ? 1 : 0]);
+    if (!name || !slug) return error(res, "Name and slug are required", 400);
+    const [result] = await query(
+      "INSERT INTO categories (name, description, slug, image_url, is_active) VALUES (?, ?, ?, ?, ?)",
+      [name.trim(), description || null, slug.trim(), getUploadedImageUrl(req.file), toFlag(is_active === undefined ? true : is_active)]
+    );
     return success(res, { id: result.insertId }, "Category created", 201);
   } catch (err) { next(err); }
 };
@@ -20,9 +27,12 @@ const categoryCreate = async (req, res, next) => {
 const categoryUpdate = async (req, res, next) => {
   try {
     const fields = {};
-    for (const f of ["name","description","slug","is_active"]) {
-      if (req.body[f] !== undefined) fields[f] = f === "is_active" ? (req.body[f] === "true" ? 1 : 0) : req.body[f];
+    for (const field of ["name", "description", "slug", "is_active"]) {
+      if (req.body[field] !== undefined) {
+        fields[field] = field === "is_active" ? toFlag(req.body[field]) : req.body[field];
+      }
     }
+    if (req.file) fields.image_url = getUploadedImageUrl(req.file);
     if (Object.keys(fields).length) {
       const set = Object.keys(fields).map(k => `${k} = ?`).join(", ");
       await query(`UPDATE categories SET ${set} WHERE id = ?`, [...Object.values(fields), req.params.id]);

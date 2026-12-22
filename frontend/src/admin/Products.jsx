@@ -17,6 +17,8 @@ const emptyForm = {
   purchase_cost: "",
   selling_price: "",
   discount_price: "",
+  opening_quantity: "0",
+  min_stock_level: "0",
   supplier_id: "",
   warranty_period: "",
   condition: "New",
@@ -26,6 +28,11 @@ const emptyForm = {
 };
 
 const responseList = (response) => response.data.data?.data || response.data.data || [];
+const decimalInputValue = (value) => {
+  if (value === null || value === undefined || value === "") return "";
+  const normalized = String(value).trim();
+  return /^\d+(?:\.\d{1,2})?$/.test(normalized) ? normalized : "";
+};
 
 const AdminProducts = () => {
   const { hasPermission } = useAuth();
@@ -99,9 +106,9 @@ const AdminProducts = () => {
         category_id: details.category_id || "",
         description: details.description || "",
         short_description: details.short_description || "",
-        purchase_cost: details.purchase_cost ?? "",
-        selling_price: details.selling_price ?? "",
-        discount_price: details.discount_price ?? "",
+        purchase_cost: decimalInputValue(details.purchase_cost),
+        selling_price: decimalInputValue(details.selling_price),
+        discount_price: decimalInputValue(details.discount_price),
         supplier_id: details.supplier_id || "",
         warranty_period: details.warranty_period || "",
         condition: details.condition || "New",
@@ -126,10 +133,15 @@ const AdminProducts = () => {
     });
     formData.append("specifications", JSON.stringify(form.specifications));
     newImages.forEach((image) => formData.append("images", image));
+    if (editMode) {
+      formData.delete("opening_quantity");
+      formData.delete("min_stock_level");
+    }
 
     try {
-      if (editMode) await API.put(`/products/${selected}`, formData);
-      else await API.post("/products", formData);
+      const uploadConfig = { headers: { "Content-Type": "multipart/form-data" } };
+      if (editMode) await API.put(`/products/${selected}`, formData, uploadConfig);
+      else await API.post("/products", formData, uploadConfig);
       setModal(false);
       await loadProducts();
     } catch (err) {
@@ -262,7 +274,11 @@ const AdminProducts = () => {
           <div className="mb-6 flex items-center justify-between">
             <div>
               <h3 className="text-xl font-bold text-dark">{editMode ? "Edit Product" : "Add Product"}</h3>
-              <p className="text-sm text-gray-500">Stock levels are managed separately in Inventory.</p>
+              <p className="text-sm text-gray-500">
+                {editMode
+                  ? "Manage existing stock in Inventory."
+                  : "Opening quantity is added to Inventory; manage future stock changes there."}
+              </p>
             </div>
             <button type="button" onClick={() => setModal(false)} className="text-gray-400 hover:text-gray-600" aria-label="Close">
               <X size={24} />
@@ -288,7 +304,24 @@ const AdminProducts = () => {
                   <option value="New">New</option><option value="Used">Used</option>
                 </select>
               </div>
-              <div><label className="label">Purchase Cost (Br)</label><input className="input" type="number" min="0" step="0.01" value={form.purchase_cost} onChange={(event) => setForm({ ...form, purchase_cost: event.target.value })} /></div>
+              {!editMode && (
+                <>
+                  <div>
+                    <label className="label">Opening Quantity</label>
+                    <input className="input" type="number" min="0" step="1" value={form.opening_quantity} onChange={(event) => setForm({ ...form, opening_quantity: event.target.value })} />
+                    <p className="mt-1 text-xs text-gray-500">Starting units to add to Inventory.</p>
+                  </div>
+                  <div>
+                    <label className="label">Minimum Stock Level</label>
+                    <input className="input" type="number" min="0" step="1" value={form.min_stock_level} onChange={(event) => setForm({ ...form, min_stock_level: event.target.value })} />
+                  </div>
+                </>
+              )}
+              <div>
+                <label className="label">Purchase Cost (Br){!editMode && Number(form.opening_quantity) > 0 ? " *" : ""}</label>
+                <input className="input" type="number" min="0" step="0.01" value={form.purchase_cost} onChange={(event) => setForm({ ...form, purchase_cost: event.target.value })} required={!editMode && Number(form.opening_quantity) > 0} />
+                {!editMode && Number(form.opening_quantity) > 0 && <p className="mt-1 text-xs text-gray-500">Required to value the opening stock.</p>}
+              </div>
               <div><label className="label">Selling Price (Br) *</label><input className="input" type="number" min="0" step="0.01" value={form.selling_price} onChange={(event) => setForm({ ...form, selling_price: event.target.value })} required /></div>
               <div><label className="label">Discount Price (Br)</label><input className="input" type="number" min="0" step="0.01" value={form.discount_price || ""} onChange={(event) => setForm({ ...form, discount_price: event.target.value })} /></div>
               <div><label className="label">Warranty Information</label><input className="input" value={form.warranty_period || ""} onChange={(event) => setForm({ ...form, warranty_period: event.target.value })} placeholder="1 year" /></div>
@@ -310,7 +343,21 @@ const AdminProducts = () => {
 
             <div>
               <label className="label">Product Images</label>
-              <input type="file" multiple accept="image/*" onChange={(event) => setNewImages(Array.from(event.target.files || []))} className="mt-2 block w-full text-sm text-gray-500" />
+              <input
+                type="file"
+                multiple
+                accept="image/*"
+                onChange={(event) => {
+                  const selectedFiles = Array.from(event.target.files || []);
+                  if (newImages.length + selectedFiles.length > 10) {
+                    alert("You can upload up to 10 new images at a time");
+                  } else if (selectedFiles.length) {
+                    setNewImages((current) => [...current, ...selectedFiles]);
+                  }
+                  event.target.value = "";
+                }}
+                className="mt-2 block w-full text-sm text-gray-500"
+              />
               <div className="mt-3 flex flex-wrap gap-3">
                 {images.map((image) => (
                   <div key={image.id} className="relative h-20 w-20 overflow-hidden rounded border border-gray-200">

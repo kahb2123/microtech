@@ -125,7 +125,7 @@ const orderCreate = async (req, res, next) => {
       }
       await conn.query(
         "INSERT INTO audit_logs (user_id, action, entity_type, entity_id, new_values, ip_address) VALUES (?, ?, ?, ?, ?, ?)",
-        [req.user.id, "create", "orders", orderId, JSON.stringify(req.body), req.ip]
+        [req.user?.id || null, "create", "orders", orderId, JSON.stringify(req.body), req.ip]
       );
     });
 
@@ -243,7 +243,12 @@ const orderUpdateStatus = async (req, res, next) => {
 
 const orderTrack = async (req, res, next) => {
   try {
-    const [orders] = await query("SELECT * FROM orders WHERE order_number = ?", [req.params.id]);
+    const phone = String(req.query.phone || "").trim();
+    if (!phone) return error(res, "Phone number is required", 400);
+    const [orders] = await query(
+      "SELECT * FROM orders WHERE order_number = ? AND customer_phone = ?",
+      [req.params.id, phone]
+    );
     if (!orders.length) return error(res, "Order not found", 404);
     const order = orders[0];
     const [items] = await query(

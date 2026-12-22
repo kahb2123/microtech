@@ -1,7 +1,9 @@
 const { query, transaction } = require("../config/db");
 const { success, error } = require("../utils/apiResponse");
+const { adjustOnHand } = require("../services/inventoryService");
 const path = require("path");
 
+const MAX_INVENTORY_QUANTITY = 2147483647;
 const availableSql = "GREATEST(COALESCE(i.quantity_on_hand, 0) - COALESCE(i.quantity_reserved, 0), 0)";
 const productFields = `
   p.id, COALESCE(NULLIF(p.name, ''), CONCAT_WS(' ', p.brand, p.model)) as name,
@@ -11,6 +13,34 @@ const productFields = `
   ${availableSql} as available_quantity, c.name as category_name`;
 
 const toFlag = (value) => value === true || value === 1 || value === "1" || value === "true" ? 1 : 0;
+
+const parseProductDecimal = (field, value) => {
+  const labels = {
+    purchase_cost: "Purchase cost",
+    selling_price: "Selling price",
+    discount_price: "Discount price",
+  };
+  const normalized = String(value ?? "").trim();
+
+  if (!normalized) {
+    if (field === "selling_price") return { error: "Selling price is required" };
+    return { value: field === "discount_price" ? null : 0 };
+  }
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized) || !Number.isFinite(Number(normalized))) {
+    return { error: `${labels[field]} must be a non-negative number with up to 2 decimal places` };
+  }
+  return { value: Number(normalized) };
+};
+
+const parseNonNegativeInteger = (label, value) => {
+  const normalized = String(value ?? "").trim();
+  if (!normalized) return { value: 0 };
+  const parsed = Number(normalized);
+  if (!/^\d+$/.test(normalized) || !Number.isSafeInteger(parsed) || parsed > MAX_INVENTORY_QUANTITY) {
+    return { error: `${label} must be a non-negative whole number` };
+  }
+  return { value: parsed };
+};
 
 const parseSpecifications = (value) => {
   if (value === undefined) return null;
@@ -108,10 +138,26 @@ const productCreate = async (req, res, next) => {
     const {
       name, sku, barcode, brand, model, category_id, description, short_description,
       purchase_cost, selling_price, discount_price, supplier_id, warranty_period,
-      condition = "New", is_featured, is_active
+      condition = "New", is_featured, is_active, opening_quantity, min_stock_level
     } = req.body;
-    if (!name || !sku || !brand || !model || !category_id || selling_price === undefined) {
-      return error(res, "Name, SKU, brand, model, category, and selling price are required", 400);
+    if (!name || !sku || !brand || !model || !category_id) {
+      return error(res, "Name, SKU, brand, model, and category are required", 400);
+    }
+
+    const decimalValues = {
+      purchase_cost: parseProductDecimal("purchase_cost", purchase_cost),
+      selling_price: parseProductDecimal("selling_price", selling_price),
+      discount_price: parseProductDecimal("discount_price", discount_price),
+    };
+    const decimalError = Object.values(decimalValues).find((result) => result.error);
+    if (decimalError) return error(res, decimalError.error, 400);
+
+    const openingQuantity = parseNonNegativeInteger("Opening quantity", opening_quantity);
+    if (openingQuantity.error) return error(res, openingQuantity.error, 400);
+    const minimumStock = parseNonNegativeInteger("Minimum stock level", min_stock_level);
+    if (minimumStock.error) return error(res, minimumStock.error, 400);
+    if (openingQuantity.value > 0 && decimalValues.purchase_cost.value <= 0) {
+      return error(res, "Purchase cost must be greater than zero when opening stock is entered", 400);
     }
 
     const specifications = parseSpecifications(req.body.specifications) || {};
@@ -125,16 +171,29 @@ const productCreate = async (req, res, next) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           name.trim(), sku.trim(), barcode || null, brand.trim(), model.trim(), category_id,
-          description || null, short_description || null, purchase_cost || 0, selling_price,
-          discount_price || null, supplier_id || null, warranty_period || null, condition,
+          description || null, short_description || null, decimalValues.purchase_cost.value,
+          decimalValues.selling_price.value, decimalValues.discount_price.value,
+          supplier_id || null, warranty_period || null, condition,
           toFlag(is_featured), is_active === undefined ? 1 : toFlag(is_active),
         ]
       );
       productId = result.insertId;
       await conn.query(
-        "INSERT INTO inventory (product_id, quantity_on_hand, quantity_reserved, cost_value, min_stock_level) VALUES (?, 0, 0, 0, 0)",
-        [productId]
+        "INSERT INTO inventory (product_id, quantity_on_hand, quantity_reserved, cost_value, min_stock_level) VALUES (?, 0, 0, 0, ?)",
+        [productId, minimumStock.value]
       );
+      if (openingQuantity.value > 0) {
+        await adjustOnHand(conn, {
+          productId,
+          delta: openingQuantity.value,
+          movementType: "Manual Adjustment",
+          reason: "Opening stock recorded during product creation",
+          referenceType: "product",
+          referenceId: productId,
+          userId: req.user.id,
+          unitCost: decimalValues.purchase_cost.value,
+        });
+      }
 
       for (let i = 0; i < (req.files || []).length; i++) {
         await conn.query(
@@ -162,6 +221,7 @@ const productCreate = async (req, res, next) => {
 const productUpdate = async (req, res, next) => {
   try {
     const fields = {};
+    const decimalFields = ["purchase_cost", "selling_price", "discount_price"];
     const allowed = [
       "name", "sku", "barcode", "brand", "model", "category_id", "description",
       "short_description", "purchase_cost", "selling_price", "discount_price",
@@ -169,9 +229,15 @@ const productUpdate = async (req, res, next) => {
     ];
     for (const field of allowed) {
       if (req.body[field] !== undefined) {
-        fields[field] = field === "is_featured" || field === "is_active"
-          ? toFlag(req.body[field])
-          : req.body[field];
+        if (decimalFields.includes(field)) {
+          const parsed = parseProductDecimal(field, req.body[field]);
+          if (parsed.error) return error(res, parsed.error, 400);
+          fields[field] = parsed.value;
+        } else {
+          fields[field] = field === "is_featured" || field === "is_active"
+            ? toFlag(req.body[field])
+            : req.body[field];
+        }
       }
     }
     const specifications = parseSpecifications(req.body.specifications);

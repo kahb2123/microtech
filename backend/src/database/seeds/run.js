@@ -30,7 +30,8 @@ const rolePermissions = {
   "Administrator": [
     "view_dashboard","manage_products","manage_categories","manage_inventory",
     "manage_purchases","manage_suppliers","manage_sales","manage_orders",
-    "manage_customers","view_reports","manage_contacts","manage_notifications"
+    "manage_customers","view_reports","manage_contacts","manage_notifications",
+    "manage_homepage","view_homepage_preview"
   ],
   "Inventory Manager": [
     "view_dashboard","manage_products","manage_categories","manage_inventory",

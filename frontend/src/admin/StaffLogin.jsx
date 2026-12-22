@@ -26,7 +26,7 @@ const StaffLogin = () => {
   };
 
   return (
-    <div className="min-h-screen bg-light flex items-center justify-center">
+    <div className="admin-site min-h-screen bg-light flex items-center justify-center">
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm w-full max-w-md p-8">
         <div className="flex items-center gap-2 mb-6">
           <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-white font-bold">M</div>

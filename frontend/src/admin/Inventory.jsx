@@ -125,7 +125,7 @@ const AdminInventory = () => {
       <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-dark">Inventory</h1>
-          <p className="text-sm text-gray-500">Authoritative stock, reservations, movements, and valuation.</p>
+          <p className="text-sm text-gray-500">Authoritative stock, reservations, movements, and valuation. Purchase orders add stock only after they are received.</p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Link to="/admin/purchases" className="btn-outline flex items-center justify-center gap-2 px-4">
