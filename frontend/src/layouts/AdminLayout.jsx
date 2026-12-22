@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
-import { Menu, X, LogOut, BarChart3, Package, ShoppingCart, CreditCard, Users, Shield, ShieldCheck, Bell, TrendingUp, DollarSign, Building2, HardDrive, Mail, Monitor, Layout, Image, FileText, Eye, Settings } from "lucide-react";
+import { Menu, X, LogOut, BarChart3, Package, ShoppingCart, CreditCard, Users, Shield, ShieldCheck, Bell, TrendingUp, DollarSign, Building2, HardDrive, Mail, Monitor, Layout, Image, FileText, Eye, Settings, Plus, RotateCw } from "lucide-react";
 import { formatCurrency } from "../utils/badge";
 
 const adminLinks = [
@@ -14,6 +14,10 @@ const adminLinks = [
   { name: "Inventory", href: "/admin/inventory", icon: <Building2 size={20} />, permission: "manage_inventory" },
   { name: "Orders", href: "/admin/orders", icon: <ShoppingCart size={20} />, permission: "manage_orders" },
   { name: "Sales", href: "/admin/sales", icon: <TrendingUp size={20} />, permission: "manage_sales" },
+  { name: "Quick Sale / POS", href: "/admin/pos", icon: <CreditCard size={20} />, permission: "pos_sale" },
+  { name: "My Sales History", href: "/admin/my-sales", icon: <FileText size={20} />, permission: "view_own_sales" },
+  { name: "My Daily Sales", href: "/admin/my-daily-sales", icon: <TrendingUp size={20} />, permission: "view_own_sales" },
+  { name: "My Sales Summary", href: "/admin/my-sales-summary", icon: <BarChart3 size={20} />, permission: "view_own_sales" },
   { name: "Purchases", href: "/admin/purchases", icon: <CreditCard size={20} />, permission: "manage_purchases" },
   { name: "Suppliers", href: "/admin/suppliers", icon: <Users size={20} />, permission: "manage_suppliers" },
   { name: "Customers", href: "/admin/customers", icon: <Users size={20} />, permission: "manage_customers" },

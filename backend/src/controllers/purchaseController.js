@@ -25,6 +25,13 @@ const parsePurchaseData = (body) => {
     return { error: "Additional costs must be a non-negative amount with up to 2 decimal places" };
   }
   const additionalCosts = Number(additionalCostsText);
+  const receiveStockValue = body.receive_stock;
+  if (receiveStockValue !== undefined &&
+      ![true, false, 1, 0, "true", "false", "1", "0"].includes(receiveStockValue)) {
+    return { error: "Receive stock must be true or false" };
+  }
+  const receiveStock = receiveStockValue === true || receiveStockValue === 1 ||
+    receiveStockValue === "true" || receiveStockValue === "1";
 
   if (!Array.isArray(body.items) || !body.items.length) {
     return { error: "At least one product is required" };
@@ -60,8 +67,54 @@ const parsePurchaseData = (body) => {
       notes: body.notes || null,
       items,
       totalAmount,
+      receiveStock,
     },
   };
+};
+
+const receivePurchaseItems = async (conn, purchase, items, userId) => {
+  const remainingItems = items
+    .map((item) => ({ ...item, remaining: Number(item.quantity) - Number(item.received_quantity) }))
+    .filter((item) => item.remaining > 0);
+  if (!remainingItems.length) {
+    if (items.length && items.every((item) => Number(item.received_quantity) === Number(item.quantity))) {
+      await conn.query(
+        "UPDATE purchases SET status = 'Received', received_at = COALESCE(received_at, CURRENT_TIMESTAMP) WHERE id = ?",
+        [purchase.id]
+      );
+      return false;
+    }
+    throw requestError("This purchase has no remaining quantities to receive", 409);
+  }
+
+  const originalItemTotal = items.reduce((sum, item) => sum + Number(item.total_cost), 0);
+  for (const item of remainingItems) {
+    const itemValue = Number(item.unit_cost) * item.remaining;
+    const allocatedAdditionalCost = originalItemTotal > 0
+      ? Number(purchase.additional_costs) * itemValue / originalItemTotal
+      : 0;
+    const unitCost = Number(item.unit_cost) + allocatedAdditionalCost / item.remaining;
+    await adjustOnHand(conn, {
+      productId: Number(item.product_id),
+      delta: item.remaining,
+      movementType: "Purchase",
+      reason: "Purchase received",
+      referenceType: "purchase",
+      referenceId: purchase.id,
+      referenceNumber: purchase.purchase_number,
+      userId,
+      unitCost,
+    });
+    await conn.query(
+      "UPDATE purchase_items SET received_quantity = quantity WHERE id = ?",
+      [item.id]
+    );
+  }
+  await conn.query(
+    "UPDATE purchases SET status = 'Received', received_at = CURRENT_TIMESTAMP WHERE id = ?",
+    [purchase.id]
+  );
+  return true;
 };
 
 const assertUnreceivedPurchase = (purchase, items) => {
@@ -129,7 +182,9 @@ const purchaseCreate = async (req, res, next) => {
   try {
     const parsed = parsePurchaseData(req.body);
     if (parsed.error) return error(res, parsed.error, 400);
-    const { supplierId, purchaseDate, paymentMethod, additionalCosts, notes, items, totalAmount } = parsed.value;
+    const {
+      supplierId, purchaseDate, paymentMethod, additionalCosts, notes, items, totalAmount, receiveStock,
+    } = parsed.value;
 
     let purchaseId;
     await transaction(async (conn) => {
@@ -140,7 +195,7 @@ const purchaseCreate = async (req, res, next) => {
         `INSERT INTO purchases
           (purchase_number, supplier_id, purchase_date, payment_method, total_amount,
            additional_costs, notes, status, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'Ordered', ?)`,
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'Ordered', ?)`,
         [
           purchaseNumber, supplierId, purchaseDate, paymentMethod, totalAmount,
           additionalCosts, notes || null, req.user.id,
@@ -157,8 +212,21 @@ const purchaseCreate = async (req, res, next) => {
           [purchaseId, item.product_id, item.quantity, item.unit_cost, item.quantity * item.unit_cost]
         );
       }
+      if (receiveStock) {
+        const [purchaseRows] = await conn.query("SELECT * FROM purchases WHERE id = ? FOR UPDATE", [purchaseId]);
+        const [purchaseItems] = await conn.query(
+          "SELECT * FROM purchase_items WHERE purchase_id = ? ORDER BY product_id ASC, id ASC FOR UPDATE",
+          [purchaseId]
+        );
+        await receivePurchaseItems(conn, purchaseRows[0], purchaseItems, req.user.id);
+      }
     });
-    return success(res, { id: purchaseId }, "Purchase created", 201);
+    return success(
+      res,
+      { id: purchaseId },
+      receiveStock ? "Purchase created and stock received into inventory" : "Purchase order created",
+      201
+    );
   } catch (err) { next(err); }
 };
 
@@ -242,48 +310,7 @@ const purchaseReceive = async (req, res, next) => {
         "SELECT * FROM purchase_items WHERE purchase_id = ? ORDER BY product_id ASC, id ASC FOR UPDATE",
         [purchase.id]
       );
-      const remainingItems = items
-        .map((item) => ({ ...item, remaining: Number(item.quantity) - Number(item.received_quantity) }))
-        .filter((item) => item.remaining > 0);
-      if (!remainingItems.length) {
-        if (items.length && items.every((item) => Number(item.received_quantity) === Number(item.quantity))) {
-          await conn.query(
-            "UPDATE purchases SET status = 'Received', received_at = COALESCE(received_at, CURRENT_TIMESTAMP) WHERE id = ?",
-            [purchase.id]
-          );
-          alreadyReceived = true;
-          return;
-        }
-        throw requestError("This purchase has no remaining quantities to receive", 409);
-      }
-
-      const originalItemTotal = items.reduce((sum, item) => sum + Number(item.total_cost), 0);
-      for (const item of remainingItems) {
-        const itemValue = Number(item.unit_cost) * item.remaining;
-        const allocatedAdditionalCost = originalItemTotal > 0
-          ? Number(purchase.additional_costs) * itemValue / originalItemTotal
-          : 0;
-        const unitCost = Number(item.unit_cost) + allocatedAdditionalCost / item.remaining;
-        await adjustOnHand(conn, {
-          productId: Number(item.product_id),
-          delta: item.remaining,
-          movementType: "Purchase",
-          reason: "Purchase received",
-          referenceType: "purchase",
-          referenceId: purchase.id,
-          referenceNumber: purchase.purchase_number,
-          userId: req.user.id,
-          unitCost,
-        });
-        await conn.query(
-          "UPDATE purchase_items SET received_quantity = quantity WHERE id = ?",
-          [item.id]
-        );
-      }
-      await conn.query(
-        "UPDATE purchases SET status = 'Received', received_at = CURRENT_TIMESTAMP WHERE id = ?",
-        [purchase.id]
-      );
+      alreadyReceived = !(await receivePurchaseItems(conn, purchase, items, req.user.id));
     });
     return success(
       res,

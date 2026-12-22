@@ -17,6 +17,7 @@ const emptyPurchase = () => ({
   payment_method: "",
   additional_costs: "0",
   notes: "",
+  receive_stock: true,
   items: [{ product_id: "", quantity: "1", unit_cost: "" }],
 });
 
@@ -87,6 +88,7 @@ const AdminPurchases = () => {
         payment_method: purchase.payment_method || "",
         additional_costs: String(purchase.additional_costs ?? 0),
         notes: purchase.notes || "",
+        receive_stock: false,
         items: (purchase.items || []).map((item) => ({
           product_id: String(item.product_id),
           quantity: String(item.quantity),
@@ -125,6 +127,7 @@ const AdminPurchases = () => {
         ...form,
         supplier_id: Number(form.supplier_id),
         additional_costs: Number(form.additional_costs || 0),
+        receive_stock: Boolean(form.receive_stock),
         items: form.items.map((item) => ({
           product_id: Number(item.product_id),
           quantity: Number(item.quantity),
@@ -176,7 +179,7 @@ const AdminPurchases = () => {
       <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-dark">Purchases</h1>
-          <p className="text-sm text-gray-500">Ordered purchases do not increase on-hand stock until you select Receive Stock.</p>
+          <p className="text-sm text-gray-500">Received purchases immediately update on-hand stock, valuation, and movement history in Inventory.</p>
         </div>
         {canManagePurchases && (
           <button onClick={openNewPurchase} className="btn-primary flex items-center justify-center gap-2">
@@ -244,6 +247,23 @@ const AdminPurchases = () => {
                 <div><label className="label">Payment Method</label><input className="input" value={form.payment_method} onChange={(event) => setForm({ ...form, payment_method: event.target.value })} placeholder="Cash, bank transfer..." /></div>
                 <div><label className="label">Additional Costs (Br)</label><input className="input" type="number" min="0" step="0.01" value={form.additional_costs} onChange={(event) => setForm({ ...form, additional_costs: event.target.value })} /></div>
               </div>
+
+              <label className="flex items-start gap-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.receive_stock)}
+                  onChange={(event) => setForm({ ...form, receive_stock: event.target.checked })}
+                  className="mt-0.5 rounded text-primary"
+                />
+                <span>
+                  <span className="block font-medium text-dark">Receive stock into Inventory now</span>
+                  <span className="mt-0.5 block text-xs text-gray-600">
+                    {form.receive_stock
+                      ? "Saving this purchase will immediately add its quantities to on-hand inventory."
+                      : "This stays an order only; use Receive Stock when the goods arrive."}
+                  </span>
+                </span>
+              </label>
 
               <div className="space-y-3">
                 <div className="flex items-center justify-between"><h3 className="font-semibold text-dark">Products</h3><button type="button" onClick={() => setForm({ ...form, items: [...form.items, { product_id: "", quantity: "1", unit_cost: "" }] })} className="text-sm text-primary hover:underline">Add item</button></div>

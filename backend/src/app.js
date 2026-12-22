@@ -25,6 +25,7 @@ const roleRoutes = require("./routes/roleRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
 const auditLogRoutes = require("./routes/auditLogRoutes");
 const homepageRoutes = require("./routes/homepageRoutes");
+const posRoutes = require("./routes/posRoutes");
 
 const app = express();
 const uploadDirectory = path.resolve(__dirname, "..", config.UPLOAD_DIR);
@@ -64,6 +65,7 @@ app.use("/api/roles", roleRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/audit-logs", auditLogRoutes);
 app.use("/api/homepage", homepageRoutes);
+app.use("/api/pos", posRoutes);
 
 app.use((req, res) => res.status(404).json({ success: false, message: "Route not found" }));
 app.use(errorHandler);

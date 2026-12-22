@@ -31,14 +31,15 @@ const rolePermissions = {
     "view_dashboard","manage_products","manage_categories","manage_inventory",
     "manage_purchases","manage_suppliers","manage_sales","manage_orders",
     "manage_customers","view_reports","manage_contacts","manage_notifications",
-    "manage_homepage","view_homepage_preview"
+    "manage_homepage","view_homepage_preview","pos_sale","pos_discount","view_own_sales"
   ],
   "Inventory Manager": [
     "view_dashboard","manage_products","manage_categories","manage_inventory",
-    "manage_purchases","manage_suppliers"
+    "manage_purchases","manage_suppliers","pos_sale","view_own_sales"
   ],
   "Sales Manager": [
-    "view_dashboard","manage_products","manage_sales","manage_orders","manage_customers"
+    "view_dashboard","manage_products","manage_sales","manage_orders","manage_customers",
+    "pos_sale","pos_discount","view_own_sales"
   ],
   "Accountant": [
     "view_dashboard","manage_purchases","manage_sales","manage_finance","view_reports"

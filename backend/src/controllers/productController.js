@@ -65,8 +65,8 @@ const listProducts = async (req, res, next, publicOnly) => {
 
     if (publicOnly) where.push("p.is_active = 1");
     if (search) {
-      where.push("(COALESCE(NULLIF(p.name, ''), CONCAT_WS(' ', p.brand, p.model)) LIKE ? OR p.brand LIKE ? OR p.sku LIKE ?)");
-      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+      where.push("(COALESCE(NULLIF(p.name, ''), CONCAT_WS(' ', p.brand, p.model)) LIKE ? OR p.brand LIKE ? OR p.sku LIKE ? OR p.barcode LIKE ?)");
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
     }
     if (category) { where.push("p.category_id = ?"); params.push(category); }
     if (brand) { where.push("p.brand = ?"); params.push(brand); }
