@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { Link } from "react-router-dom";
+import { getImageUrl } from "../../utils/imageUrl";
 import { useLanguage } from "../../context/LanguageContext";
 
 const CategorySectionRenderer = ({ section, settings }) => {
@@ -57,7 +58,7 @@ const CategorySectionRenderer = ({ section, settings }) => {
                 <Link to={`/products?category=${category.slug || category.id}`} className="block">
                   <div className="w-full h-48 rounded-2xl bg-[#102536] border border-[#079FE8]/10 overflow-hidden mb-4 group-hover:border-[#079FE8]/50 transition-all flex items-center justify-center">
                     {category.image_url ? (
-                      <img src={category.image_url} alt={category.name} className="w-full h-full object-contain p-4" />
+                      <img src={getImageUrl(category.image_url)} alt={category.name} className="w-full h-full object-contain p-4" />
                     ) : (
                       <div className="w-24 h-24 rounded-full bg-[#079FE8]/20 flex items-center justify-center text-[#32B9FF]">
                         <span className="text-2xl">📦</span>

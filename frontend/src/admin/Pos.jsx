@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { Search, Plus, Minus, Trash2, Printer, X, UserPlus, User, ShoppingCart, CheckCircle, AlertCircle, Eye } from "lucide-react";
 import { formatCurrency, badgeClass } from "../utils/badge";
 import { useLanguage } from "../context/LanguageContext";
+import { getImageUrl } from "../utils/imageUrl";
 
 const formatBr = (n) => `Br ${Number(n || 0).toLocaleString()}`;
 
@@ -351,7 +352,7 @@ const Pos = () => {
                   <button type="button" onClick={() => addToCart(p)} className="w-full text-left">
                     <div className="mb-2 flex h-24 w-full items-center justify-center overflow-hidden rounded bg-gray-50">
                       {p.images && p.images[0] ? (
-                        <img src={p.images[0].image_url || p.images[0].url} alt={p.name} className="h-full w-full object-contain" />
+                        <img src={getImageUrl(p.images[0].image_url || p.images[0].url)} alt={p.name} className="h-full w-full object-contain" />
                       ) : (
                         <span className="text-2xl text-gray-300">📦</span>
                       )}
@@ -483,7 +484,7 @@ const Pos = () => {
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="flex min-h-52 items-center justify-center rounded-lg bg-gray-50 p-3">
                 {selectedProduct.images?.[0]?.image_url ? (
-                  <img src={selectedProduct.images[0].image_url} alt={selectedProduct.name} className="max-h-64 w-full object-contain" />
+                  <img src={getImageUrl(selectedProduct.images[0].image_url)} alt={selectedProduct.name} className="max-h-64 w-full object-contain" />
                 ) : (
                   <span className="text-4xl text-gray-300">📦</span>
                 )}

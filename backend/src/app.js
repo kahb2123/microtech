@@ -53,6 +53,10 @@ app.use(morgan("dev"));
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
+app.use("/uploads", (req, res, next) => {
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  next();
+});
 app.use("/uploads", express.static(uploadDirectory));
 app.use("/uploads", (req, res, next) => {
   if (req.method !== "GET" && req.method !== "HEAD") return next();

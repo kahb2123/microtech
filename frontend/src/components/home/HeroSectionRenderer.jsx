@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, Mail, ShieldCheck, Phone, RotateCw } from "lucide-react";
 import ProductImage from "./ProductImage";
+import { getImageUrl } from "../../utils/imageUrl";
 
 const HeroSectionRenderer = ({ section, settings }) => {
   const items = section.items || [];
@@ -39,9 +40,9 @@ const HeroSectionRenderer = ({ section, settings }) => {
       {bannerImage ? (
         <>
           <picture className="absolute inset-0 z-0 block">
-            {banner?.mobile_image_url && <source media="(max-width: 639px)" srcSet={banner.mobile_image_url} />}
+            {banner?.mobile_image_url && <source media="(max-width: 639px)" srcSet={getImageUrl(banner.mobile_image_url)} />}
             <img
-              src={bannerImage}
+              src={getImageUrl(bannerImage)}
               alt=""
               aria-hidden="true"
               className="absolute inset-0 h-full w-full object-cover object-[70%_center]"

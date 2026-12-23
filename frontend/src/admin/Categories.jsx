@@ -5,6 +5,7 @@ import { Search, Plus, Trash2, Edit3 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import ProductImage from "../components/ProductImage";
 import { useLanguage } from "../context/LanguageContext";
+import { getImageUrl } from "../utils/imageUrl";
 
 const AdminCategories = () => {
   const { t } = useLanguage();
@@ -126,7 +127,7 @@ const AdminCategories = () => {
               <label className="label">{t("Category Image")}</label>
               <input type="file" accept="image/*" onChange={(e) => setImageFile(e.target.files?.[0] || null)} className="mt-2 block w-full text-sm text-gray-500" />
               {(imagePreview || form.image_url) && (
-                <img src={imagePreview || form.image_url} alt={t("Category preview")} className="mt-3 h-24 w-24 rounded-lg border border-gray-200 object-cover" />
+                <img src={getImageUrl(imagePreview || form.image_url)} alt={t("Category preview")} className="mt-3 h-24 w-24 rounded-lg border border-gray-200 object-cover" />
               )}
             </div>
             <div className="flex items-center gap-2"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} className="rounded text-primary" /><span className="text-sm text-dark">{t("Active")}</span></div>

@@ -3,6 +3,7 @@ import LocalizedText from "../components/LocalizedText";
 import { Link } from "react-router-dom";
 import API from "../services/api";
 import { Monitor, Image, Eye, Trash2, Save, ArrowRight } from "lucide-react";
+import { getImageUrl } from "../utils/imageUrl";
 
 const AdminHomepageHero = () => {
   const [hero, setHero] = useState(null);
@@ -159,9 +160,9 @@ const AdminHomepageHero = () => {
             <div className="mt-12 flex justify-end">
               <div className="w-64 h-40 bg-[#071521] rounded-2xl border border-[#19384B] flex items-center justify-center overflow-hidden">
                 {desktopFile ? (
-                  <img src={URL.createObjectURL(desktopFile)} alt="Hero preview" className="w-full h-full object-cover" />
+                  <img src={getImageUrl(URL.createObjectURL(desktopFile))} alt="Hero preview" className="w-full h-full object-cover" />
                 ) : existingDesktopUrl ? (
-                  <img src={existingDesktopUrl} alt="Hero preview" className="w-full h-full object-cover" />
+                  <img src={getImageUrl(existingDesktopUrl)} alt="Hero preview" className="w-full h-full object-cover" />
                 ) : (
                   <div className="text-center">
                     <Image size={48} className="mx-auto mb-2 text-[#19384B]" />

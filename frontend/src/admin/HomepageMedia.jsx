@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { Image, Plus, Trash2, Search, FileText } from "lucide-react";
+import { getImageUrl } from "../utils/imageUrl";
 
 const AdminHomepageMedia = () => {
   const [media, setMedia] = useState([]);
@@ -99,7 +100,7 @@ const AdminHomepageMedia = () => {
           ) : (
             filtered.map((m) => (
               <div key={m.id} className="relative group">
-                <img src={m.file_url} alt={m.alt_text || m.file_name} className="w-full h-32 object-cover rounded-xl border border-[#19384B] hover:border-[#079FE8]/50 transition-colors" />
+                <img src={getImageUrl(m.file_url)} alt={m.alt_text || m.file_name} className="w-full h-32 object-cover rounded-xl border border-[#19384B] hover:border-[#079FE8]/50 transition-colors" />
                 <div className="absolute inset-0 bg-black/50 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center">
                   <span className="text-white text-xs font-medium mb-1">{m.file_name}</span>
                   <button onClick={() => deleteMedia(m.id)} className="text-red-400 hover:text-red-300"><Trash2 size={16} /></button>
