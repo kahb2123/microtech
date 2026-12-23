@@ -1,5 +1,21 @@
 require("dotenv").config();
 
+const normalizeOrigin = (value) => {
+  const origin = String(value || "").trim();
+  if (!origin || origin === "*") return origin;
+  try {
+    return new URL(origin).origin;
+  } catch {
+    return origin.replace(/\/+$/, "");
+  }
+};
+
+const configuredCorsOrigins = [
+  ...(process.env.CORS_ORIGINS || "").split(","),
+  process.env.FRONTEND_URL,
+  process.env.CORS_ORIGIN,
+].map(normalizeOrigin).filter(Boolean);
+
 const required = ["DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME", "JWT_SECRET"];
 for (const key of required) {
   if (!process.env[key]) {
@@ -22,7 +38,7 @@ module.exports = {
     timezone: "+03:00",
     ssl: process.env.DB_SSL === "true" ? { rejectUnauthorized: false } : false,
   },
-  CORS_ORIGIN: process.env.CORS_ORIGIN || "*",
+  CORS_ORIGINS: configuredCorsOrigins.length ? configuredCorsOrigins : ["*"],
   UPLOAD_DIR: process.env.UPLOAD_DIR || "uploads",
   MAX_FILE_SIZE: parseInt(process.env.MAX_FILE_SIZE, 10) || 5 * 1024 * 1024,
   BUSINESS: {
