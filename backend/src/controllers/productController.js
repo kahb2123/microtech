@@ -140,9 +140,10 @@ const productCreate = async (req, res, next) => {
       purchase_cost, selling_price, discount_price, supplier_id, warranty_period,
       condition = "New", is_featured, is_active, opening_quantity, min_stock_level
     } = req.body;
-    if (!name || !sku || !brand || !model || !category_id) {
-      return error(res, "Name, SKU, brand, model, and category are required", 400);
+    if (!name || !brand || !model || !category_id) {
+      return error(res, "Name, brand, model, and category are required", 400);
     }
+    const normalizedSku = String(sku || "").trim() || null;
 
     const decimalValues = {
       purchase_cost: parseProductDecimal("purchase_cost", purchase_cost),
@@ -170,7 +171,7 @@ const productCreate = async (req, res, next) => {
            condition, is_featured, is_active)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          name.trim(), sku.trim(), barcode || null, brand.trim(), model.trim(), category_id,
+          name.trim(), normalizedSku, barcode || null, brand.trim(), model.trim(), category_id,
           description || null, short_description || null, decimalValues.purchase_cost.value,
           decimalValues.selling_price.value, decimalValues.discount_price.value,
           supplier_id || null, warranty_period || null, condition,
@@ -192,6 +193,7 @@ const productCreate = async (req, res, next) => {
           referenceId: productId,
           userId: req.user.id,
           unitCost: decimalValues.purchase_cost.value,
+          sourceType: "OPENING",
         });
       }
 
@@ -236,7 +238,9 @@ const productUpdate = async (req, res, next) => {
         } else {
           fields[field] = field === "is_featured" || field === "is_active"
             ? toFlag(req.body[field])
-            : req.body[field];
+            : field === "sku"
+              ? String(req.body[field] || "").trim() || null
+              : req.body[field];
         }
       }
     }

@@ -1,3 +1,4 @@
+const { randomUUID } = require("crypto");
 const { query, transaction } = require("../config/db");
 const { success, error } = require("../utils/apiResponse");
 const { adjustOnHand } = require("../services/inventoryService");
@@ -104,6 +105,12 @@ const receivePurchaseItems = async (conn, purchase, items, userId) => {
       referenceNumber: purchase.purchase_number,
       userId,
       unitCost,
+      sourceType: "PURCHASE",
+      purchaseId: Number(purchase.id),
+      purchaseItemId: Number(item.id),
+      purchaseDate: purchase.purchase_date,
+      supplierId: purchase.supplier_id,
+      batchReference: `PUR-${purchase.id}-ITEM-${item.id}-${randomUUID()}`,
     });
     await conn.query(
       "UPDATE purchase_items SET received_quantity = quantity WHERE id = ?",

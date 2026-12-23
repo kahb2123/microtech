@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { CartProvider } from "./hooks/useCart";
+import { LanguageProvider, useLanguage } from "./context/LanguageContext";
 
 // Public pages
 import Home from "./pages/customer/Home";
@@ -54,13 +55,43 @@ const AdminProtected = ({ children }) => {
 
 const PublicRoutes = ({ children }) => <PublicPage>{children}</PublicPage>;
 
+const AdminHome = () => {
+  const { hasPermission } = useAuth();
+  const { t } = useLanguage();
+
+  if (hasPermission("view_dashboard")) return <AdminDashboard />;
+
+  const availablePages = [
+    ["manage_users", "users"],
+    ["manage_products", "products"],
+    ["manage_categories", "categories"],
+    ["manage_inventory", "inventory"],
+    ["manage_orders", "orders"],
+    ["manage_sales", "sales"],
+    ["pos_sale", "pos"],
+    ["view_own_sales", "my-sales"],
+    ["manage_purchases", "purchases"],
+    ["manage_suppliers", "suppliers"],
+    ["manage_customers", "customers"],
+    ["manage_finance", "finance"],
+    ["view_reports", "reports"],
+    ["manage_contacts", "contacts"],
+    ["manage_homepage", "homepage"],
+  ];
+  const firstAllowedPage = availablePages.find(([permission]) => hasPermission(permission));
+
+  if (firstAllowedPage) return <Navigate to={`/admin/${firstAllowedPage[1]}`} replace />;
+  return <div className="p-6 text-center text-gray-600">{t("You don't have permission to access any pages.")}</div>;
+};
+
 const App = () => {
   return (
-    <AuthProvider>
-      <CartProvider>
-        <BrowserRouter>
-          <div className="min-h-screen bg-page-bg">
-            <Routes>
+    <LanguageProvider>
+      <AuthProvider>
+        <CartProvider>
+          <BrowserRouter future={{ v7_relativeSplatPath: true }}>
+            <div className="min-h-screen bg-page-bg">
+              <Routes>
               {/* Public */}
               <Route path="/" element={<PublicPage><Home /></PublicPage>} />
               <Route path="/products" element={<PublicPage><Products /></PublicPage>} />
@@ -80,7 +111,7 @@ const App = () => {
                 <AdminProtected>
                   <AdminLayout>
                     <Routes>
-                      <Route path="" element={<AdminDashboard />} />
+                      <Route path="" element={<AdminHome />} />
                       <Route path="products" element={<AdminProducts />} />
                       <Route path="categories" element={<AdminCategories />} />
                       <Route path="inventory" element={<AdminInventory />} />
@@ -108,11 +139,12 @@ const App = () => {
                   </AdminLayout>
                 </AdminProtected>
               } />
-            </Routes>
-          </div>
-        </BrowserRouter>
-      </CartProvider>
-    </AuthProvider>
+              </Routes>
+            </div>
+          </BrowserRouter>
+        </CartProvider>
+      </AuthProvider>
+    </LanguageProvider>
   );
 };
 

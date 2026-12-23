@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from "react";
+import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
-import { Search, Plus, Minus, Trash2, Printer, X, UserPlus, User, ShoppingCart, CheckCircle, AlertCircle } from "lucide-react";
+import { Search, Plus, Minus, Trash2, Printer, X, UserPlus, User, ShoppingCart, CheckCircle, AlertCircle, Eye } from "lucide-react";
 import { formatCurrency, badgeClass } from "../utils/badge";
+import { useLanguage } from "../context/LanguageContext";
 
 const formatBr = (n) => `Br ${Number(n || 0).toLocaleString()}`;
 
@@ -10,12 +12,14 @@ const emptyCustomer = { first_name: "", last_name: "", phone: "", email: "" };
 
 const Pos = () => {
   const { user, hasPermission } = useAuth();
+  const { t } = useLanguage();
   const canDiscount = hasPermission("pos_discount");
   const canCredit = hasPermission("pos_sale");
 
   const [productQuery, setProductQuery] = useState("");
   const [products, setProducts] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [productError, setProductError] = useState("");
 
   const [cart, setCart] = useState([]);
   const [customerMode, setCustomerMode] = useState("walkin"); // walkin | existing
@@ -32,20 +36,27 @@ const Pos = () => {
   const [completing, setCompleting] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const [error, setError] = useState("");
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState("");
 
   const searchTimer = useRef(null);
+  const detailsRequest = useRef(0);
 
   useEffect(() => {
-    if (!productQuery) { setProducts([]); return; }
     clearTimeout(searchTimer.current);
     searchTimer.current = setTimeout(async () => {
       setSearching(true);
+      setProductError("");
       try {
-        const res = await API.get("/products", { params: { search: productQuery, availability: "in_stock", limit: 20 } });
+        const params = { availability: "in_stock", limit: 100 };
+        if (productQuery.trim()) params.search = productQuery.trim();
+        const res = await API.get("/products", { params });
         const list = res.data.data?.data || res.data.data || res.data || [];
         setProducts(Array.isArray(list) ? list : []);
       } catch (e) {
         setProducts([]);
+        setProductError(e.response?.data?.message || "Could not load products");
       } finally {
         setSearching(false);
       }
@@ -90,6 +101,33 @@ const Pos = () => {
       }];
     });
     setError("");
+  };
+
+  const openProductDetails = async (product) => {
+    const requestId = detailsRequest.current + 1;
+    detailsRequest.current = requestId;
+    setSelectedProduct(product);
+    setDetailsLoading(true);
+    setDetailsError("");
+    try {
+      const response = await API.get(`/products/${product.id}`);
+      if (detailsRequest.current === requestId) {
+        setSelectedProduct(response.data?.data || response.data);
+      }
+    } catch (detailsRequestError) {
+      if (detailsRequest.current === requestId) {
+        setDetailsError(detailsRequestError.response?.data?.message || t("Could not load product details"));
+      }
+    } finally {
+      if (detailsRequest.current === requestId) setDetailsLoading(false);
+    }
+  };
+
+  const closeProductDetails = () => {
+    detailsRequest.current += 1;
+    setSelectedProduct(null);
+    setDetailsLoading(false);
+    setDetailsError("");
   };
 
   const updateQty = (pid, delta) => {
@@ -166,6 +204,7 @@ const Pos = () => {
 
     setCompleting(true);
     try {
+      const saleStartedAt = Date.now();
       const res = await API.post("/pos/sales", {
         customer_id: customerId,
         payment_method: paymentMethod,
@@ -173,11 +212,7 @@ const Pos = () => {
         discount: orderDisc,
         items,
       });
-      const sale = res.data.data || res.data;
-      // Fetch receipt data
-      const rRes = await API.get(`/pos/receipt/${sale.id || sale.sale_number}`);
-      const rd = rRes.data.data || rRes.data;
-      setReceipt(rd);
+      const sale = res.data.data;
       // reset
       setCart([]);
       setAmountPaid("");
@@ -186,6 +221,42 @@ const Pos = () => {
       setPaymentMethod("Cash");
       setNewCustomer(emptyCustomer);
       setSelectedCustomer(null);
+
+      let receiptId = sale?.id || sale?.sale_number;
+      let historyLookupError = "";
+      if (!receiptId) {
+        try {
+          const historyResponse = await API.get("/pos/my-sales", { params: { limit: 5 } });
+          const historyData = historyResponse.data?.data;
+          const recentSales = Array.isArray(historyData?.data)
+            ? historyData.data
+            : Array.isArray(historyData) ? historyData : [];
+          const expectedTotal = subtotal - orderDisc;
+          const matchingSale = recentSales.find((candidate) => {
+            const createdAt = new Date(candidate.created_at).getTime();
+            return Number.isFinite(createdAt) &&
+              createdAt >= saleStartedAt - 5 * 60 * 1000 &&
+              Math.abs(Number(candidate.total_amount) - expectedTotal) < 0.01 &&
+              candidate.payment_method === paymentMethod &&
+              String(candidate.customer_id || "") === String(customerId || "");
+          });
+          receiptId = matchingSale?.id || matchingSale?.sale_number;
+        } catch (historyError) {
+          historyLookupError = historyError.response?.data?.message || historyError.message;
+        }
+      }
+      if (!receiptId) {
+        const errorDetails = historyLookupError ? ` Details: ${historyLookupError}` : "";
+        setError(`Sale completed, but the receipt reference could not be found. Verify it in My Sales History and restart the backend if this continues.${errorDetails}`);
+        return;
+      }
+
+      try {
+        const receiptResponse = await API.get(`/pos/receipt/${receiptId}`);
+        setReceipt(receiptResponse.data.data || receiptResponse.data);
+      } catch (receiptError) {
+        setError(receiptError.response?.data?.message || "Sale completed, but the receipt could not be loaded. Find it in My Sales History.");
+      }
     } catch (err) {
       setError(err.response?.data?.message || "Failed to complete sale");
     } finally {
@@ -213,7 +284,7 @@ const Pos = () => {
   return (
     <div className="p-3 sm:p-4 lg:p-6">
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-bold text-dark flex items-center gap-2"><ShoppingCart size={24} /> Quick Sale / POS</h1>
+        <h1 className="text-2xl font-bold text-dark flex items-center gap-2"><ShoppingCart size={24} /> <LocalizedText>Quick Sale / POS</LocalizedText></h1>
         <span className="text-sm text-gray-500">Staff: {staffName}</span>
       </div>
 
@@ -273,25 +344,39 @@ const Pos = () => {
               <Search size={16} className="absolute left-3 top-3 text-gray-400" />
               <input className="input pl-10" placeholder="Search by name, SKU or barcode..." value={productQuery} onChange={(e) => setProductQuery(e.target.value)} />
             </div>
-            {searching && <div className="text-sm text-gray-500 mb-2">Searching...</div>}
+            {searching && <div className="text-sm text-gray-500 mb-2">{productQuery ? "Searching..." : "Loading products..."}</div>}
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-96 overflow-y-auto">
               {products.map((p) => (
-                <button key={p.id} onClick={() => addToCart(p)} className="bg-white border border-gray-100 rounded-lg p-2 text-left hover:border-primary hover:shadow-sm transition-all">
-                  <div className="w-full h-24 bg-gray-50 rounded mb-2 flex items-center justify-center overflow-hidden">
-                    {p.images && p.images[0] ? (
-                      <img src={p.images[0].image_url || p.images[0].url} alt={p.name} className="w-full h-full object-contain" />
-                    ) : (
-                      <span className="text-2xl text-gray-300">📦</span>
-                    )}
-                  </div>
-                  <div className="text-xs font-medium text-dark line-clamp-2">{p.name}</div>
-                  <div className="text-xs text-gray-500">{p.sku}</div>
-                  <div className="text-sm font-bold text-primary mt-1">{formatBr(p.selling_price)}</div>
-                  <div className="text-xs text-gray-400">Stock: {p.available_quantity}</div>
-                </button>
+                <div key={p.id} className="rounded-lg border border-gray-100 bg-white p-2 hover:border-primary hover:shadow-sm">
+                  <button type="button" onClick={() => addToCart(p)} className="w-full text-left">
+                    <div className="mb-2 flex h-24 w-full items-center justify-center overflow-hidden rounded bg-gray-50">
+                      {p.images && p.images[0] ? (
+                        <img src={p.images[0].image_url || p.images[0].url} alt={p.name} className="h-full w-full object-contain" />
+                      ) : (
+                        <span className="text-2xl text-gray-300">📦</span>
+                      )}
+                    </div>
+                    <div className="line-clamp-2 text-xs font-medium text-dark">{p.name}</div>
+                    <div className="text-xs text-gray-500">{p.sku}</div>
+                    <div className="mt-1 text-sm font-bold text-primary">{formatBr(p.selling_price)}</div>
+                    <div className="text-xs text-gray-400">Stock: {p.available_quantity}</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openProductDetails(p)}
+                    className="mt-2 flex w-full items-center justify-center gap-1 rounded border border-primary px-2 py-1.5 text-xs font-medium text-primary hover:bg-primary hover:text-white"
+                  >
+                    <Eye size={14} /> {t("View Details")}
+                  </button>
+                </div>
               ))}
-              {!searching && productQuery && products.length === 0 && (
-                <div className="col-span-full text-center py-6 text-gray-500 text-sm">No products found</div>
+              {!searching && productError && (
+                <div className="col-span-full text-center py-6 text-red-600 text-sm">{productError}</div>
+              )}
+              {!searching && !productError && products.length === 0 && (
+                <div className="col-span-full text-center py-6 text-gray-500 text-sm">
+                  {productQuery ? "No products found" : "No available products"}
+                </div>
               )}
             </div>
           </div>
@@ -379,6 +464,68 @@ const Pos = () => {
           </div>
         </div>
       </div>
+
+      {selectedProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-5">
+          <button type="button" aria-label={t("Close")} className="fixed inset-0 cursor-default" onClick={closeProductDetails} />
+          <div role="dialog" aria-modal="true" aria-labelledby="pos-product-detail-title" className="relative z-10 max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-5 shadow-xl sm:p-6">
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <h2 id="pos-product-detail-title" className="text-xl font-bold text-dark">{t("Product Details")}</h2>
+                <p className="mt-1 text-sm text-gray-600">{selectedProduct.name}</p>
+              </div>
+              <button type="button" onClick={closeProductDetails} aria-label={t("Close")} className="text-gray-500 hover:text-dark"><X size={22} /></button>
+            </div>
+
+            {detailsLoading && <p className="mb-3 text-sm text-gray-500">{t("Loading product details...")}</p>}
+            {detailsError && <p className="mb-3 rounded bg-red-50 p-3 text-sm text-red-700">{detailsError}</p>}
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div className="flex min-h-52 items-center justify-center rounded-lg bg-gray-50 p-3">
+                {selectedProduct.images?.[0]?.image_url ? (
+                  <img src={selectedProduct.images[0].image_url} alt={selectedProduct.name} className="max-h-64 w-full object-contain" />
+                ) : (
+                  <span className="text-4xl text-gray-300">📦</span>
+                )}
+              </div>
+              <div className="space-y-3">
+                <p className="text-2xl font-bold text-primary">{formatBr(selectedProduct.selling_price)}</p>
+                <p className="text-sm text-gray-700">{selectedProduct.short_description || selectedProduct.description || t("No description available.")}</p>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm">
+                  <dt className="font-medium text-gray-600">{t("SKU:")}</dt><dd>{selectedProduct.sku || "-"}</dd>
+                  <dt className="font-medium text-gray-600">{t("Brand:")}</dt><dd>{selectedProduct.brand || "-"}</dd>
+                  <dt className="font-medium text-gray-600">{t("Model:")}</dt><dd>{selectedProduct.model || "-"}</dd>
+                  <dt className="font-medium text-gray-600">{t("Category:")}</dt><dd>{selectedProduct.category_name || "-"}</dd>
+                  <dt className="font-medium text-gray-600">{t("Condition")}</dt><dd>{selectedProduct.condition || "-"}</dd>
+                  <dt className="font-medium text-gray-600">{t("Warranty:")}</dt><dd>{selectedProduct.warranty_period || "N/A"}</dd>
+                  <dt className="font-medium text-gray-600">{t("Available:")}</dt><dd>{selectedProduct.available_quantity ?? selectedProduct.stock_quantity ?? 0}</dd>
+                </dl>
+              </div>
+            </div>
+
+            {selectedProduct.specifications?.length > 0 && (
+              <section className="mt-5">
+                <h3 className="mb-2 font-semibold text-dark">{t("Technical Specifications")}</h3>
+                <dl className="grid gap-2 sm:grid-cols-2">
+                  {selectedProduct.specifications.map((spec) => (
+                    <div key={spec.id || spec.spec_key} className="rounded bg-gray-50 p-3 text-sm">
+                      <dt className="font-medium text-gray-600">{spec.spec_key}</dt>
+                      <dd className="mt-1 text-dark">{spec.spec_value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+
+            <div className="mt-6 flex justify-end gap-3 border-t pt-4">
+              <button type="button" onClick={closeProductDetails} className="rounded-lg px-4 py-2 text-gray-600 hover:bg-gray-100">{t("Close")}</button>
+              <button type="button" onClick={() => { addToCart(selectedProduct); closeProductDetails(); }} className="btn-primary flex items-center gap-2 px-5">
+                <Plus size={16} /> {t("Add to Sale")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Receipt modal */}
       {receipt && (

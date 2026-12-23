@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import API from "../services/api";
 import { getImageUrl } from "../utils/imageUrl";
+import { useLanguage } from "../context/LanguageContext";
 
 const PageHero = ({ title, subtitle, actions, children, className = "" }) => {
   const [bannerUrl, setBannerUrl] = useState("");
+  const { t } = useLanguage();
 
   useEffect(() => {
     let active = true;
@@ -62,8 +64,8 @@ const PageHero = ({ title, subtitle, actions, children, className = "" }) => {
       <div className="relative z-20 mx-auto flex max-w-7xl flex-col items-start justify-between gap-5 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
         {children || (
           <div className="max-w-4xl">
-            <h1 className="mb-2 text-3xl font-bold text-white drop-shadow-md sm:text-4xl">{title}</h1>
-            {subtitle && <p className="text-[#D2DEE8] drop-shadow-md">{subtitle}</p>}
+            <h1 className="mb-2 text-3xl font-bold text-white drop-shadow-md sm:text-4xl">{t(title)}</h1>
+            {subtitle && <p className="text-[#D2DEE8] drop-shadow-md">{t(subtitle)}</p>}
           </div>
         )}
         {actions}

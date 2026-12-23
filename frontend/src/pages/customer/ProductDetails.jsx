@@ -2,10 +2,12 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import API from "../../services/api";
 import ProductImage from "../../components/ProductImage";
+import ProductGrid from "../../components/ProductGrid";
 import PageHero from "../../components/PageHero";
 import { useCart } from "../../hooks/useCart";
 import { toast } from "react-hot-toast";
 import { Mail, Phone, Clock, ShieldCheck, Truck } from "lucide-react";
+import { useLanguage } from "../../context/LanguageContext";
 
 const ProductDetails = () => {
   const { id } = useParams();
@@ -14,16 +16,71 @@ const ProductDetails = () => {
   const [loading, setLoading] = useState(true);
   const [qty, setQty] = useState(1);
   const [selectedImage, setSelectedImage] = useState(0);
+  const [relatedProducts, setRelatedProducts] = useState([]);
   const { add } = useCart();
+  const { t } = useLanguage();
 
   useEffect(() => {
-    API.get(`/products/${id}`)
-      .then((r) => {
-        setProduct(r.data.data);
+    let active = true;
+    setLoading(true);
+    setProduct(null);
+    setRelatedProducts([]);
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+
+    const getProducts = (response) => {
+      const data = response.data?.data;
+      if (Array.isArray(data?.data)) return data.data;
+      if (Array.isArray(data)) return data;
+      return [];
+    };
+
+    const loadProduct = async () => {
+      try {
+        const response = await API.get(`/products/${id}`);
+        const currentProduct = response.data?.data;
+        if (!active) return;
+
+        setProduct(currentProduct);
         setSelectedImage(0);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
+
+        let related = [];
+        if (currentProduct?.category_id) {
+          try {
+            const relatedResponse = await API.get(
+              `/products/public?category=${encodeURIComponent(currentProduct.category_id)}&limit=12&sort=created_at&order=DESC`
+            );
+            related = getProducts(relatedResponse);
+          } catch (error) {
+            console.error("Failed to load related products by category", error);
+          }
+        }
+
+        related = related.filter((item) => String(item.id) !== String(currentProduct.id));
+        if (related.length === 0) {
+          try {
+            const fallbackResponse = await API.get("/products/public?limit=12&sort=created_at&order=DESC");
+            related = getProducts(fallbackResponse).filter(
+              (item) => String(item.id) !== String(currentProduct.id)
+            );
+          } catch (error) {
+            console.error("Failed to load recommended products", error);
+          }
+        }
+
+        if (active) setRelatedProducts(related.slice(0, 4));
+      } catch (error) {
+        if (active) {
+          console.error("Failed to load product details", error);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadProduct();
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   if (loading) {
@@ -39,8 +96,8 @@ const ProductDetails = () => {
     return (
       <>
         <div className="max-w-7xl mx-auto px-4 py-20 text-center">
-          <h2 className="text-2xl font-bold text-white">Product not found</h2>
-          <Link to="/products" className="mt-4 inline-block px-6 py-2.5 bg-[#079FE8] text-white rounded-xl font-medium hover:bg-[#32B9FF] transition-colors">Back to Products</Link>
+          <h2 className="text-2xl font-bold text-white">{t("Product not found")}</h2>
+          <Link to="/products" className="mt-4 inline-block px-6 py-2.5 bg-[#079FE8] text-white rounded-xl font-medium hover:bg-[#32B9FF] transition-colors">{t("Back to Products")}</Link>
         </div>
       </>
     );
@@ -72,7 +129,7 @@ const ProductDetails = () => {
       <section className="bg-[#071521] py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <nav className="mb-6 text-sm text-[#A9B9C7]">
-            <Link to="/products" className="text-[#32B9FF] hover:text-[#079FE8]">Products</Link> <span className="mx-1">/</span> <span className="text-white">{product.name}</span>
+            <Link to="/products" className="text-[#32B9FF] hover:text-[#079FE8]">{t("Products")}</Link> <span className="mx-1">/</span> <span className="text-white">{product.name}</span>
           </nav>
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-6 space-y-4">
@@ -116,16 +173,16 @@ const ProductDetails = () => {
                 <span className="text-xs font-medium text-gray-500 bg-[#102536] px-2 py-0.5 rounded border border-[#19384B]">SKU: {product.sku}</span>
               </div>
               <div className="space-y-3">
-                <p className="text-sm text-[#A9B9C7]"><strong>Brand:</strong> {product.brand}</p>
-                <p className="text-sm text-[#A9B9C7]"><strong>Model:</strong> {product.model}</p>
-                <p className="text-sm text-[#A9B9C7]"><strong>Category:</strong> {product.category_name}</p>
-                <p className="text-sm text-[#A9B9C7]"><strong>Warranty:</strong> {product.warranty_period || "N/A"}</p>
-                <p className="text-sm text-[#A9B9C7]"><strong>Available:</strong> {product.available_quantity ?? product.stock_quantity ?? 0} units</p>
+                <p className="text-sm text-[#A9B9C7]"><strong>{t("Brand:")}</strong> {product.brand}</p>
+                <p className="text-sm text-[#A9B9C7]"><strong>{t("Model:")}</strong> {product.model}</p>
+                <p className="text-sm text-[#A9B9C7]"><strong>{t("Category:")}</strong> {product.category_name}</p>
+                <p className="text-sm text-[#A9B9C7]"><strong>{t("Warranty:")}</strong> {product.warranty_period || "N/A"}</p>
+                <p className="text-sm text-[#A9B9C7]"><strong>{t("Available:")}</strong> {product.available_quantity ?? product.stock_quantity ?? 0} {t("units")}</p>
               </div>
 
               {specs.length ? (
                 <div className="bg-[#102536] p-6 rounded-xl border border-[#19384B]">
-                  <h3 className="font-semibold text-white mb-4">Technical Specifications</h3>
+                  <h3 className="font-semibold text-white mb-4">{t("Technical Specifications")}</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {specs.map((s) => (
                       <div key={s.id} className="bg-[#0B1D2B] p-3 rounded-lg border border-[#19384B]/50">
@@ -138,15 +195,15 @@ const ProductDetails = () => {
               ) : null}
 
               <div className="bg-[#102536] p-6 rounded-xl border border-[#19384B]">
-                <h3 className="font-semibold text-white mb-4">Order</h3>
+                <h3 className="font-semibold text-white mb-4">{t("Order")}</h3>
                 <div className="flex items-center gap-4 mb-4">
-                  <label className="label w-24 text-sm text-[#A9B9C7]">Quantity</label>
+                  <label className="label w-24 text-sm text-[#A9B9C7]">{t("Quantity")}</label>
                   <div className="flex items-center gap-2 border border-[#19384B] rounded-lg overflow-hidden">
                     <button onClick={() => setQty((q) => Math.max(1, q - 1))} className="w-10 h-10 bg-[#0B1D2B] flex items-center justify-center hover:bg-[#102536]/50 text-white">-</button>
                     <input type="number" value={qty} onChange={(e) => setQty(Math.max(1, Math.min(parseInt(e.target.value) || 1, isInStock ? (product.available_quantity ?? product.stock_quantity ?? 0) : 1)))} className="w-16 text-center border-x border-[#19384B] focus:outline-none text-white bg-transparent" readOnly />
                     <button onClick={() => setQty((q) => Math.min(isInStock ? (product.available_quantity ?? product.stock_quantity ?? 0) : 1, q + 1))} className="w-10 h-10 bg-[#0B1D2B] flex items-center justify-center hover:bg-[#102536]/50 text-white">+</button>
                   </div>
-                  <span className="text-xs text-[#A9B9C7]">Max: {product.available_quantity ?? product.stock_quantity ?? 0}</span>
+                  <span className="text-xs text-[#A9B9C7]">{t("Max")}: {product.available_quantity ?? product.stock_quantity ?? 0}</span>
                 </div>
                 <button
                   onClick={addToCart}
@@ -154,9 +211,9 @@ const ProductDetails = () => {
                   className="w-full py-3 rounded-xl font-semibold text-white bg-[#079FE8] hover:bg-[#32B9FF] hover:shadow-[0_0_20px_rgba(7,159,232,0.4)] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="5" r="1"/><path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9"/><path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9"/><line x1="12" y1="7" x2="12" y2="12"/><line x1="12" y1="17" x2="12" y2="12"/></svg>
-                  Add to Cart
+                  {t("Add to Cart")}
                 </button>
-                <button type="button" onClick={buyNow} disabled={!isInStock} className="w-full py-3 rounded-xl font-semibold text-center block border border-[#079FE8] text-[#079FE8] hover:bg-[#079FE8] hover:text-white transition-colors mt-3 disabled:opacity-50 disabled:cursor-not-allowed">Buy Now</button>
+                <button type="button" onClick={buyNow} disabled={!isInStock} className="w-full py-3 rounded-xl font-semibold text-center block border border-[#079FE8] text-[#079FE8] hover:bg-[#079FE8] hover:text-white transition-colors mt-3 disabled:opacity-50 disabled:cursor-not-allowed">{t("Buy Now")}</button>
               </div>
             </div>
           </div>
@@ -165,21 +222,12 @@ const ProductDetails = () => {
 
       <section className="bg-[#0B1D2B] py-16 border-t border-[#19384B]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="text-2xl font-bold text-white mb-8 text-center">Related Products</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="group relative flex flex-col h-full overflow-hidden">
-                <div className="absolute inset-0 bg-[#102536] border border-[#19384B] rounded-2xl transition-all duration-300 group-hover:border-[#079FE8]/50"></div>
-                <div className="relative z-10 aspect-[4/5] overflow-hidden rounded-2xl bg-[#0B1D2B] border border-[#19384B] mb-4">
-                  <div className="w-full h-full bg-[#0B1D2B] flex items-center justify-center">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="5" r="1"/><path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9"/><path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9"/><line x1="12" y1="7" x2="12" y2="12"/><line x1="12" y1="17" x2="12" y2="12"/></svg>
-                  </div>
-                </div>
-                <h3 className="text-sm font-semibold text-white line-clamp-1">Related Product {i}</h3>
-                <p className="text-lg font-bold text-white mt-2">Br {45000 + i * 5000}</p>
-              </div>
-            ))}
-          </div>
+          <h2 className="text-2xl font-bold text-white mb-8 text-center">{t("Related Products")}</h2>
+          {relatedProducts.length > 0 ? (
+            <ProductGrid products={relatedProducts} />
+          ) : (
+            <p className="text-center text-[#A9B9C7]">{t("No related products available.")}</p>
+          )}
         </div>
       </section>
     </>

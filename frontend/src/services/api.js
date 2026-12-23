@@ -6,7 +6,7 @@ const API = axios.create({
 });
 
 API.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
+  const token = sessionStorage.getItem("token");
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -15,8 +15,9 @@ API.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response && err.response.status === 401) {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
+      sessionStorage.removeItem("token");
+      sessionStorage.removeItem("user");
+      delete API.defaults.headers.common["Authorization"];
       if (window.location.pathname !== "/admin/login" && window.location.pathname !== "/staff/login") {
         window.location.href = window.location.pathname.startsWith("/staff") ? "/staff/login" : "/admin/login";
       }
@@ -25,7 +26,7 @@ API.interceptors.response.use(
   }
 );
 
-export const setToken = (token) => { localStorage.setItem("token", token); API.defaults.headers.common["Authorization"] = `Bearer ${token}`; };
-export const clearToken = () => { localStorage.removeItem("token"); delete API.defaults.headers.common["Authorization"]; };
+export const setToken = (token) => { sessionStorage.setItem("token", token); API.defaults.headers.common["Authorization"] = `Bearer ${token}`; };
+export const clearToken = () => { sessionStorage.removeItem("token"); delete API.defaults.headers.common["Authorization"]; };
 
 export default API;

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import LocalizedText from "../components/LocalizedText";
 import { Link } from "react-router-dom";
 import API from "../services/api";
 import { Layout, Image, FileText, Eye, Monitor, Settings, Clock, Package } from "lucide-react";
@@ -77,7 +78,7 @@ const AdminHomepage = () => {
   return (
     <div className="space-y-6 p-3 sm:p-6">
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-bold text-white">Homepage Management</h1>
+        <h1 className="text-2xl font-bold text-white"><LocalizedText>Homepage Management</LocalizedText></h1>
         {activeTab === "overview" && (
           <button onClick={() => setActiveTab("sections")} className="px-6 py-2.5 bg-[#079FE8] text-white rounded-xl font-medium hover:bg-[#32B9FF] transition-colors">Manage Sections</button>
         )}

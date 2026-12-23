@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import LocalizedText from "../components/LocalizedText";
 import { Link } from "react-router-dom";
 import API from "../services/api";
 import { Monitor, Image, Eye, Trash2, Save, ArrowRight } from "lucide-react";
@@ -119,7 +120,7 @@ const AdminHomepageHero = () => {
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-white">Hero Section</h1>
+        <h1 className="text-2xl font-bold text-white"><LocalizedText>Hero Section</LocalizedText></h1>
         <Link to="/admin/homepage" className="px-4 py-2 text-[#A9B9C7] hover:text-white flex items-center gap-1">
           <ArrowRight size={16} /> Back
         </Link>

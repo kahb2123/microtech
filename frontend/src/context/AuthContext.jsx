@@ -8,42 +8,59 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const u = localStorage.getItem("user");
-    if (u) {
-      try {
-        setUser(JSON.parse(u));
-      } catch {
-        localStorage.removeItem("user");
-        localStorage.removeItem("token");
+    let active = true;
+    const initializeAuth = async () => {
+      // Remove credentials left by older versions, which shared login state across tabs.
+      localStorage.removeItem("user");
+      localStorage.removeItem("token");
+      let cachedUser = null;
+      const storedUser = sessionStorage.getItem("user");
+      if (storedUser) {
+        try {
+          cachedUser = JSON.parse(storedUser);
+          if (active) setUser(cachedUser);
+        } catch {
+          sessionStorage.removeItem("user");
+          sessionStorage.removeItem("token");
+        }
       }
-    }
-    // Always refresh permissions from the server so newly granted
-    // permissions (e.g. homepage CMS) appear without requiring logout/login
-    if (u && localStorage.getItem("token")) {
-      API.get("/auth/me")
-        .then((r) => {
-          const fullUser = r.data.data?.user || r.data.data;
-          setUser(fullUser);
-          localStorage.setItem("user", JSON.stringify(fullUser));
-        })
-        .catch(() => {
-          // Keep the cached user if the server is unreachable
-        });
-    }
-    setLoading(false);
+
+      // Refresh permissions before protected routes make their initial decision.
+      if (cachedUser && sessionStorage.getItem("token")) {
+        try {
+          const response = await API.get("/auth/me");
+          const fullUser = response.data.data?.user || response.data.data;
+          if (active) setUser(fullUser);
+          sessionStorage.setItem("user", JSON.stringify(fullUser));
+        } catch (error) {
+          if (error.response?.status === 401) {
+            if (active) setUser(null);
+            sessionStorage.removeItem("user");
+            sessionStorage.removeItem("token");
+          }
+          // Keep the cached user if the server is unreachable.
+        }
+      }
+      if (active) setLoading(false);
+    };
+
+    initializeAuth();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const login = (userData, token) => {
     setUser(userData);
-    localStorage.setItem("user", JSON.stringify(userData));
-    localStorage.setItem("token", token);
+    sessionStorage.setItem("user", JSON.stringify(userData));
+    sessionStorage.setItem("token", token);
     API.defaults.headers.common["Authorization"] = `Bearer ${token}`;
   };
 
   const logout = () => {
     setUser(null);
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
+    sessionStorage.removeItem("user");
+    sessionStorage.removeItem("token");
     delete API.defaults.headers.common["Authorization"];
   };
 

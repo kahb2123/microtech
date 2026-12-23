@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { formatCurrency } from "../utils/badge";
 
@@ -17,7 +18,7 @@ const MySalesSummary = () => {
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-bold text-dark">My Sales Summary</h1>
+        <h1 className="text-2xl font-bold text-dark"><LocalizedText>My Sales Summary</LocalizedText></h1>
         <div className="flex items-center gap-2">
           <select className="input w-40" value={range} onChange={(e) => setRange(e.target.value)}>
             <option value="week">Last 7 Days</option>

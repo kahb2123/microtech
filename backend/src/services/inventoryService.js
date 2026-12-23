@@ -1,3 +1,11 @@
+const { randomUUID } = require("crypto");
+const {
+  createInventoryBatch,
+  consumeFifoBatches,
+  restoreSaleReturnBatch,
+  getInventoryBatchValue,
+} = require("./fifoInventoryService");
+
 const inventoryError = (message, statusCode = 400) => {
   const err = new Error(message);
   err.statusCode = statusCode;
@@ -49,35 +57,109 @@ const recordMovement = async (conn, stock, {
 };
 
 const adjustOnHand = async (conn, {
-  productId, delta, movementType, reason, referenceType, referenceId, referenceNumber, userId, unitCost,
+  productId, delta, movementType, reason, referenceType, referenceId, referenceNumber,
+  userId, unitCost, batchId, saleItemId, saleId, sourceType, purchaseId,
+  purchaseItemId, purchaseDate, purchaseTimestamp, supplierId, batchReference,
 }) => {
   if (!Number.isInteger(delta) || delta === 0) throw inventoryError("Stock change must be a non-zero integer");
   const stock = await lockInventory(conn, productId);
-  const available = stock.quantity_on_hand - stock.quantity_reserved;
+  const oldQuantity = Number(stock.quantity_on_hand);
+  const available = oldQuantity - Number(stock.quantity_reserved);
   if (delta < 0 && Math.abs(delta) > available) {
     throw inventoryError("The adjustment exceeds available stock", 409);
   }
 
-  const oldQuantity = Number(stock.quantity_on_hand);
-  const oldValue = Number(stock.cost_value);
-  const averageCost = oldQuantity > 0 ? oldValue / oldQuantity : 0;
-  let newValue;
   let costOfGoods = 0;
+  let returnDetails = null;
+  let supplierReturnDetails = null;
 
   if (delta > 0) {
-    const receiptCost = unitCost === undefined || unitCost === null || unitCost === ""
-      ? averageCost
-      : Number(unitCost);
-    if (!Number.isFinite(receiptCost) || receiptCost < 0) throw inventoryError("Unit cost must be a non-negative number");
-    if (oldQuantity === 0 && receiptCost === 0) throw inventoryError("Unit cost is required when receiving the first stock");
-    newValue = oldValue + delta * receiptCost;
+    if (movementType === "Customer Return") {
+      if (!batchId || !saleItemId) {
+        throw inventoryError("A customer return requires its original sale item and inventory batch", 400);
+      }
+      returnDetails = await restoreSaleReturnBatch(conn, {
+        productId,
+        batchId: Number(batchId),
+        saleItemId: Number(saleItemId),
+        quantity: delta,
+        referenceNumber,
+        userId,
+      });
+    } else {
+      if (movementType === "Manual Adjustment" &&
+          (unitCost === undefined || unitCost === null || unitCost === "")) {
+        throw inventoryError("Unit cost is required for a positive inventory adjustment", 400);
+      }
+      const currentAverageCost = oldQuantity > 0
+        ? Number(stock.cost_value) / oldQuantity
+        : 0;
+      const receiptCost = unitCost === undefined || unitCost === null || unitCost === ""
+        ? currentAverageCost
+        : Number(unitCost);
+      if (!Number.isFinite(receiptCost) || receiptCost < 0) {
+        throw inventoryError("Unit cost must be a non-negative number");
+      }
+      if (oldQuantity === 0 && receiptCost === 0 &&
+          (unitCost === undefined || unitCost === null || unitCost === "")) {
+        throw inventoryError("Unit cost is required when receiving the first stock");
+      }
+      const normalizedSourceType = sourceType || (movementType === "Purchase" ? "PURCHASE" : "ADJUSTMENT");
+      const defaultBatchReference = `${normalizedSourceType}-${productId}-${randomUUID()}`;
+      await createInventoryBatch(conn, {
+        sourceType: normalizedSourceType,
+        productId,
+        purchaseId,
+        purchaseItemId,
+        purchaseDate,
+        purchaseTimestamp,
+        quantity: delta,
+        unitCost: receiptCost,
+        supplierId,
+        batchReference: batchReference || defaultBatchReference,
+        createdBy: userId,
+        movementType,
+        referenceType,
+        referenceId,
+        referenceNumber,
+      });
+    }
   } else {
-    costOfGoods = averageCost * Math.abs(delta);
-    newValue = oldValue - costOfGoods;
+    if (movementType === "Supplier Return" && !batchId) {
+      throw inventoryError("A supplier return must identify its original purchase batch", 400);
+    }
+    const consumption = await consumeFifoBatches(conn, {
+      productId,
+      quantity: Math.abs(delta),
+      movementType,
+      referenceType,
+      referenceId,
+      referenceNumber,
+      userId,
+      saleId,
+      saleItemId,
+      batchId: batchId ? Number(batchId) : null,
+    });
+    costOfGoods = consumption.totalCost;
+    if (movementType === "Supplier Return") {
+      const allocation = consumption.allocations[0];
+      if (!allocation?.purchase_id || !allocation?.supplier_id) {
+        throw inventoryError("The selected batch is not linked to an original supplier purchase", 409);
+      }
+      supplierReturnDetails = {
+        batchId: allocation.inventory_batch_id,
+        purchaseId: allocation.purchase_id,
+        supplierId: allocation.supplier_id,
+        productId: Number(productId),
+        quantity: Math.abs(delta),
+        unitCost: allocation.unit_cost,
+        creditAmount: consumption.totalCost,
+      };
+    }
   }
 
   const newQuantity = oldQuantity + delta;
-  newValue = Math.max(0, Math.round((newValue + Number.EPSILON) * 100) / 100);
+  const newValue = await getInventoryBatchValue(conn, productId);
   await conn.query(
     "UPDATE inventory SET quantity_on_hand = ?, cost_value = ?, updated_at = CURRENT_TIMESTAMP WHERE product_id = ?",
     [newQuantity, newValue, productId]
@@ -93,7 +175,14 @@ const adjustOnHand = async (conn, {
     userId,
   });
 
-  return { stock, newQuantity, costOfGoods, averageCost: newQuantity > 0 ? newValue / newQuantity : 0 };
+  return {
+    stock,
+    newQuantity,
+    costOfGoods,
+    returnDetails,
+    supplierReturnDetails,
+    averageCost: newQuantity > 0 ? newValue / newQuantity : 0,
+  };
 };
 
 const assertOrderStockAvailable = async (conn, items) => {
@@ -204,12 +293,18 @@ const fulfillOrderStock = async (conn, { orderId, orderNumber, userId, items }) 
         Number(stock.quantity_on_hand) < Number(reservation.quantity)) {
       throw inventoryError("Reserved stock is inconsistent; order was not completed", 409);
     }
-    const averageCost = Number(stock.quantity_on_hand) > 0
-      ? Number(stock.cost_value) / Number(stock.quantity_on_hand)
-      : 0;
-    const costRemoved = averageCost * Number(reservation.quantity);
+    const consumption = await consumeFifoBatches(conn, {
+      productId: Number(reservation.product_id),
+      quantity: Number(reservation.quantity),
+      movementType: "Sale",
+      referenceType: "order",
+      referenceId: orderId,
+      referenceNumber: orderNumber,
+      userId,
+    });
+    const costRemoved = consumption.totalCost;
     const newQuantity = Number(stock.quantity_on_hand) - Number(reservation.quantity);
-    const newValue = Math.max(0, Math.round((Number(stock.cost_value) - costRemoved + Number.EPSILON) * 100) / 100);
+    const newValue = await getInventoryBatchValue(conn, Number(reservation.product_id));
     await conn.query(
       `UPDATE inventory
        SET quantity_on_hand = ?, quantity_reserved = quantity_reserved - ?, cost_value = ?, updated_at = CURRENT_TIMESTAMP
@@ -228,7 +323,25 @@ const fulfillOrderStock = async (conn, { orderId, orderNumber, userId, items }) 
       userId,
     });
     costOfGoods += costRemoved;
+
+    const [orderLines] = await conn.query(
+      "SELECT id, quantity FROM order_items WHERE order_id = ? AND product_id = ? ORDER BY id ASC FOR UPDATE",
+      [orderId, reservation.product_id]
+    );
+    let remainingLineCost = costRemoved;
+    for (let index = 0; index < orderLines.length; index += 1) {
+      const line = orderLines[index];
+      const lineCost = index === orderLines.length - 1
+        ? Number(remainingLineCost.toFixed(2))
+        : Number((costRemoved * Number(line.quantity) / Number(reservation.quantity)).toFixed(2));
+      remainingLineCost -= lineCost;
+      await conn.query(
+        "UPDATE order_items SET cost_price = ?, total_cost = ? WHERE id = ?",
+        [Number((lineCost / Number(line.quantity)).toFixed(2)), lineCost, line.id]
+      );
+    }
   }
+  await conn.query("UPDATE orders SET cogs = ? WHERE id = ?", [Number(costOfGoods.toFixed(2)), orderId]);
   return costOfGoods;
 };
 

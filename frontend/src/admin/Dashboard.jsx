@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import API from "../services/api";
 import { DollarSign, CreditCard, TrendingUp, Package, ShoppingCart, Users, AlertTriangle } from "lucide-react";
@@ -10,6 +10,7 @@ import TopProductsChart from "../components/dashboard/TopProductsChart";
 import OrderStatusChart from "../components/dashboard/OrderStatusChart";
 import InventoryOverviewChart from "../components/dashboard/InventoryOverviewChart";
 import RecentOrdersTable from "../components/dashboard/RecentOrdersTable";
+import { useLanguage } from "../context/LanguageContext";
 
 const viewRanges = {
   daily: "last30",
@@ -20,6 +21,7 @@ const viewRanges = {
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
+  const { language, t } = useLanguage();
   const [overview, setOverview] = useState(null);
   const [salesPerformance, setSalesPerformance] = useState([]);
   const [salesByCategory, setSalesByCategory] = useState([]);
@@ -31,23 +33,27 @@ const AdminDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeView, setActiveView] = useState("daily");
+  const requestId = useRef(0);
 
-  const fetchDashboard = async () => {
+  const fetchDashboard = useCallback(async (signal) => {
+    const currentRequestId = ++requestId.current;
     try {
       setLoading(true);
       setError(null);
       const params = new URLSearchParams({ range: viewRanges[activeView], view: activeView });
+      const requestConfig = signal ? { signal } : undefined;
       const [overviewRes, perfRes, catRes, revRes, prodRes, statusRes, invRes, ordersRes] = await Promise.all([
-        API.get(`/dashboard/overview?${params}`),
-        API.get(`/dashboard/sales-performance?${params}`),
-        API.get(`/dashboard/sales-by-category?${params}`),
-        API.get(`/dashboard/revenue-expenses?${params}`),
-        API.get(`/dashboard/top-products?${params}`),
-        API.get(`/dashboard/order-status?${params}`),
-        API.get(`/dashboard/inventory-overview`),
-        API.get(`/dashboard/recent-orders?limit=5`),
+        API.get(`/dashboard/overview?${params}`, requestConfig),
+        API.get(`/dashboard/sales-performance?${params}`, requestConfig),
+        API.get(`/dashboard/sales-by-category?${params}`, requestConfig),
+        API.get(`/dashboard/revenue-expenses?${params}`, requestConfig),
+        API.get(`/dashboard/top-products?${params}`, requestConfig),
+        API.get(`/dashboard/order-status?${params}`, requestConfig),
+        API.get(`/dashboard/inventory-overview`, requestConfig),
+        API.get(`/dashboard/recent-orders?limit=5`, requestConfig),
       ]);
 
+      if (currentRequestId !== requestId.current) return;
       setOverview(overviewRes.data.data || {});
       setSalesPerformance(perfRes.data.data || []);
       setSalesByCategory(catRes.data.data || []);
@@ -57,15 +63,18 @@ const AdminDashboard = () => {
       setInventoryOverview(invRes.data.data || []);
       setRecentOrders(ordersRes.data.data || []);
     } catch (err) {
+      if (signal?.aborted || currentRequestId !== requestId.current) return;
       setError(err.response?.data?.message || err.message || "Failed to load dashboard data");
     } finally {
-      setLoading(false);
+      if (currentRequestId === requestId.current) setLoading(false);
     }
-  };
+  }, [activeView]);
 
   useEffect(() => {
-    fetchDashboard();
-  }, [activeView]);
+    const controller = new AbortController();
+    fetchDashboard(controller.signal);
+    return () => controller.abort();
+  }, [fetchDashboard]);
 
   if (loading) {
     return (
@@ -118,9 +127,9 @@ const AdminDashboard = () => {
           <div className="w-12 h-12 bg-red-50 rounded-full flex items-center justify-center text-red-600 mx-auto mb-4">
             <AlertTriangle size={24} />
           </div>
-          <h3 className="font-semibold text-dark mb-2">Unable to Load Dashboard</h3>
-          <p className="text-sm text-gray-600 mb-6">{error}</p>
-          <button onClick={fetchDashboard} className="w-full btn-primary">Retry</button>
+          <h3 className="font-semibold text-dark mb-2">{t("Unable to Load Dashboard")}</h3>
+          <p className="text-sm text-gray-600 mb-6">{t(error)}</p>
+          <button onClick={() => fetchDashboard()} className="w-full btn-primary">{t("Retry")}</button>
         </div>
       </div>
     );
@@ -128,51 +137,63 @@ const AdminDashboard = () => {
 
   const stats = [
     {
-      title: "Total Sales",
+      title: t("Total Sales"),
       value: overview?.total_sales || 0,
-      subtitle: `${overview?.sales_count || 0} sales in period`,
+      subtitle: language === "am"
+        ? `በዚህ ጊዜ ${overview?.sales_count || 0} ሽያጮች`
+        : `${overview?.sales_count || 0} sales in period`,
       icon: DollarSign,
       color: "text-primary",
       bg: "bg-blue-50",
     },
     {
-      title: "Payments Received",
+      title: t("Payments Received"),
       value: overview?.total_revenue || 0,
-      subtitle: `${overview?.payment_count || 0} sales with payments`,
+      subtitle: language === "am"
+        ? `${overview?.payment_count || 0} ክፍያ የተደረገባቸው ሽያጮች`
+        : `${overview?.payment_count || 0} sales with payments`,
       icon: CreditCard,
       color: "text-green-600",
       bg: "bg-green-50",
     },
     {
-      title: "Net Profit",
+      title: t("Net Profit"),
       value: overview?.net_profit || 0,
-      subtitle: `${overview?.profit_margin || 0}% margin`,
+      subtitle: language === "am"
+        ? `${overview?.profit_margin || 0}% የትርፍ መጠን`
+        : `${overview?.profit_margin || 0}% margin`,
       icon: TrendingUp,
       color: overview?.net_profit >= 0 ? "text-green-600" : "text-red-600",
       bg: overview?.net_profit >= 0 ? "bg-green-50" : "bg-red-50",
     },
     {
-      title: "Total Products",
+      title: t("Total Products"),
       value: overview?.total_products || 0,
-      subtitle: `${overview?.total_stock || 0} in stock`,
+      subtitle: language === "am"
+        ? `${overview?.total_stock || 0} በክምችት ውስጥ`
+        : `${overview?.total_stock || 0} in stock`,
       icon: Package,
       currency: false,
       color: "text-blue-600",
       bg: "bg-blue-50",
     },
     {
-      title: "Pending Orders",
+      title: t("Pending Orders"),
       value: overview?.pending_orders || 0,
-      subtitle: `Br ${(overview?.pending_order_value || 0).toLocaleString()} value`,
+      subtitle: language === "am"
+        ? `ብር ${(overview?.pending_order_value || 0).toLocaleString()} ዋጋ`
+        : `Br ${(overview?.pending_order_value || 0).toLocaleString()} value`,
       icon: ShoppingCart,
       currency: false,
       color: "text-yellow-600",
       bg: "bg-yellow-50",
     },
     {
-      title: "Total Customers",
+      title: t("Total Customers"),
       value: overview?.total_customers || 0,
-      subtitle: `${overview?.new_customers || 0} new this period`,
+      subtitle: language === "am"
+        ? `በዚህ ጊዜ ${overview?.new_customers || 0} አዲስ ደንበኞች`
+        : `${overview?.new_customers || 0} new this period`,
       icon: Users,
       currency: false,
       color: "text-indigo-600",

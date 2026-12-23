@@ -1,13 +1,19 @@
 const { query } = require("../config/db");
 const { success, error } = require("../utils/apiResponse");
+const { getNetCostOfGoodsSold } = require("../services/financeMetrics");
 
 const financeOverview = async (req, res, next) => {
   try {
     const [rev] = await query("SELECT COALESCE(SUM(amount),0) as total FROM income_records");
-    const [cogs] = await query("SELECT COALESCE(SUM(cogs),0) as total FROM sales");
+    const cogs = await getNetCostOfGoodsSold();
     const [exp] = await query("SELECT COALESCE(SUM(amount),0) as total FROM expenses");
-    const [sales] = await query("SELECT COALESCE(SUM(total_amount),0) as total FROM sales");
-    const grossProfit = parseFloat(rev[0].total) - parseFloat(cogs[0].total);
+    const [sales] = await query(
+      `SELECT
+         (SELECT COALESCE(SUM(total_amount), 0) FROM sales)
+         + (SELECT COALESCE(SUM(total_amount), 0) FROM orders
+            WHERE status = 'Completed' AND sales_id IS NULL) AS total`
+    );
+    const grossProfit = parseFloat(rev[0].total) - cogs;
     const netProfit = grossProfit - parseFloat(exp[0].total);
 
     const [cash] = await query("SELECT COALESCE(SUM(balance),0) as total FROM accounts WHERE type='Cash'");
@@ -17,7 +23,7 @@ const financeOverview = async (req, res, next) => {
 
     return success(res, {
       total_revenue: parseFloat(rev[0].total),
-      cogs: parseFloat(cogs[0].total),
+      cogs,
       gross_profit: grossProfit,
       operating_expenses: parseFloat(exp[0].total),
       net_profit: netProfit,
@@ -72,14 +78,22 @@ const expenseCreate = async (req, res, next) => {
 const profitLoss = async (req, res, next) => {
   try {
     const { start_date, end_date } = req.query;
-    let where = ""; let params = [];
-    if (start_date && end_date) { where = "WHERE income_date BETWEEN ? AND ?"; params = [start_date, end_date]; }
-    const [income] = await query(`SELECT COALESCE(SUM(amount),0) as total FROM income_records ${where}`, params);
-    const [exp] = await query(`SELECT COALESCE(SUM(amount),0) as total FROM expenses ${where.replace("income_date","expense_date")}`, params);
-    const [cogs] = await query("SELECT COALESCE(SUM(cogs),0) as total FROM sales WHERE sale_date BETWEEN ? AND ?", [start_date, end_date]);
-    const grossProfit = parseFloat(income[0].total) - parseFloat(cogs[0].total);
+    const hasRange = Boolean(start_date && end_date);
+    const incomeWhere = hasRange ? "WHERE income_date BETWEEN ? AND ?" : "";
+    const expenseWhere = hasRange ? "WHERE expense_date BETWEEN ? AND ?" : "";
+    const params = hasRange ? [start_date, end_date] : [];
+    const [income] = await query(
+      `SELECT COALESCE(SUM(amount),0) as total FROM income_records ${incomeWhere}`,
+      params
+    );
+    const [exp] = await query(
+      `SELECT COALESCE(SUM(amount),0) as total FROM expenses ${expenseWhere}`,
+      params
+    );
+    const cogs = await getNetCostOfGoodsSold(start_date, end_date);
+    const grossProfit = parseFloat(income[0].total) - cogs;
     const netProfit = grossProfit - parseFloat(exp[0].total);
-    return success(res, { income: parseFloat(income[0].total), cogs: parseFloat(cogs[0].total), gross_profit: grossProfit, expenses: parseFloat(exp[0].total), net_profit: netProfit });
+    return success(res, { income: parseFloat(income[0].total), cogs, gross_profit: grossProfit, expenses: parseFloat(exp[0].total), net_profit: netProfit });
   } catch (err) { next(err); }
 };
 

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { formatCurrency } from "../utils/badge";
 
@@ -112,7 +113,7 @@ const AdminFinance = () => {
 
   return (
     <div className="p-3 sm:p-6">
-      <h1 className="mb-6 text-2xl font-bold text-dark sm:mb-8">Financial Management</h1>
+      <h1 className="mb-6 text-2xl font-bold text-dark sm:mb-8"><LocalizedText>Financial Management</LocalizedText></h1>
       {loadError && <p role="alert" className="mb-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">{loadError}</p>}
       {actionError && <p role="alert" className="mb-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
 

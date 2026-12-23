@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import LocalizedText from "../components/LocalizedText";
 import { Link } from "react-router-dom";
 import API from "../services/api";
 import { Layout, Monitor, Eye, ArrowUp, ArrowDown, Save } from "lucide-react";
@@ -76,7 +77,7 @@ const AdminHomepageSections = () => {
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-white">Homepage Sections</h1>
+        <h1 className="text-2xl font-bold text-white"><LocalizedText>Homepage Sections</LocalizedText></h1>
         <button onClick={saveOrder} disabled={saving} className="px-6 py-2.5 bg-[#079FE8] text-white rounded-xl font-medium hover:bg-[#32B9FF] transition-all disabled:opacity-50 flex items-center gap-2">
           <Save size={18} className="mr-2" /> Save Order
         </button>

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { Search, ChevronRight } from "lucide-react";
 import { formatCurrency, badgeClass } from "../utils/badge";
@@ -17,7 +18,7 @@ const AdminSales = () => {
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-dark">Sales</h1>
+        <h1 className="text-2xl font-bold text-dark"><LocalizedText>Sales</LocalizedText></h1>
       </div>
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
         <div className="p-4 border-b border-gray-100">

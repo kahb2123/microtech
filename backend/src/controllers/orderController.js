@@ -49,20 +49,10 @@ const reserveOrder = async (conn, { order, items, userId }) => {
   if (reservations.length) return;
 
   if (await hasLegacyOrderDeduction(conn, order)) {
-    for (const item of items) {
-      const stock = await lockInventory(conn, item.product_id);
-      await adjustOnHand(conn, {
-        productId: Number(item.product_id),
-        delta: Number(item.quantity),
-        movementType: "Customer Return",
-        reason: "Legacy order moved into reservation workflow",
-        referenceType: "order",
-        referenceId: order.id,
-        referenceNumber: order.order_number,
-        userId,
-        unitCost: Number(stock.purchase_cost),
-      });
-    }
+    throw inventoryError(
+      "Legacy order stock cannot be restored automatically because its original FIFO batch is unknown; record an authorized inventory adjustment.",
+      409
+    );
   }
   await reserveOrderStock(conn, {
     orderId: order.id,
@@ -206,20 +196,10 @@ const orderUpdateStatus = async (req, res, next) => {
         if (reservations.length) {
           await releaseOrderStock(conn, { orderId: order.id, orderNumber: order.order_number, userId: req.user.id });
         } else if (await hasLegacyOrderDeduction(conn, order)) {
-          for (const item of items) {
-            const stock = await lockInventory(conn, item.product_id);
-            await adjustOnHand(conn, {
-              productId: Number(item.product_id),
-              delta: Number(item.quantity),
-              movementType: "Customer Return",
-              reason: "Legacy cancelled order stock restored",
-              referenceType: "order",
-              referenceId: order.id,
-              referenceNumber: order.order_number,
-              userId: req.user.id,
-              unitCost: Number(stock.purchase_cost),
-            });
-          }
+          throw inventoryError(
+            "Legacy order stock cannot be restored automatically because its original FIFO batch is unknown; record an authorized inventory adjustment.",
+            409
+          );
         }
       } else if (status === "Completed") {
         await reserveOrder(conn, { order, items, userId: req.user.id });
@@ -232,6 +212,22 @@ const orderUpdateStatus = async (req, res, next) => {
       }
 
       await conn.query("UPDATE orders SET status = ? WHERE id = ?", [status, order.id]);
+      if (status === "Completed") {
+        await conn.query(
+          `INSERT INTO income_records
+            (reference_type, reference_id, category, description, amount, income_date,
+             payment_method, customer_id, recorded_by)
+           SELECT 'order', o.id, 'Product Sales', ?, o.total_amount, CURRENT_DATE(),
+                  o.payment_method, o.customer_id, ?
+           FROM orders o
+           WHERE o.id = ? AND o.sales_id IS NULL
+             AND NOT EXISTS (
+               SELECT 1 FROM income_records i
+               WHERE i.reference_type = 'order' AND i.reference_id = o.id
+             )`,
+          [`Completed online order ${order.order_number}`, req.user.id, order.id]
+        );
+      }
       await conn.query(
         "INSERT INTO audit_logs (user_id, action, entity_type, entity_id, new_values, ip_address) VALUES (?, ?, ?, ?, ?, ?)",
         [req.user.id, "update_status", "orders", order.id, JSON.stringify({ status }), req.ip]

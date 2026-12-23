@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { Image, Plus, Trash2, Search, FileText } from "lucide-react";
 
@@ -68,7 +69,7 @@ const AdminHomepageMedia = () => {
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-white">Media Library</h1>
+        <h1 className="text-2xl font-bold text-white"><LocalizedText>Media Library</LocalizedText></h1>
       </div>
 
       <div className="bg-[#102536] rounded-2xl border border-[#19384B] p-6 mb-6">

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { Search, Plus } from "lucide-react";
 import { formatCurrency } from "../utils/badge";
@@ -16,7 +17,7 @@ const AdminCustomers = () => {
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-dark">Customers</h1>
+        <h1 className="text-2xl font-bold text-dark"><LocalizedText>Customers</LocalizedText></h1>
         {canManageCustomers && (
           <button className="btn-primary flex items-center gap-2"><Plus size={18} className="mr-2" /> Add Customer</button>
         )}

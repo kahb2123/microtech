@@ -27,22 +27,18 @@ const saleCreate = async (req, res, next) => {
       return error(res, "Sale amounts must be non-negative numbers", 400);
     }
 
+    let createdSale;
     await transaction(async (conn) => {
       const productLines = [];
       let subtotal = 0;
-      let estimatedCogs = 0;
       for (const item of saleItems) {
         const stock = await lockInventory(conn, item.product_id);
         if (!stock.is_active) throw inventoryError(`Product ${stock.name} is archived`, 409);
         const available = Number(stock.quantity_on_hand) - Number(stock.quantity_reserved);
         if (available < item.quantity) throw inventoryError(`Insufficient available stock for ${stock.name}`, 409);
         const unitPrice = Number(stock.selling_price);
-        const unitCost = Number(stock.quantity_on_hand) > 0
-          ? Number(stock.cost_value) / Number(stock.quantity_on_hand)
-          : 0;
-        productLines.push({ ...item, name: stock.name, unitPrice, unitCost });
+        productLines.push({ ...item, name: stock.name, unitPrice });
         subtotal += unitPrice * item.quantity;
-        estimatedCogs += unitCost * item.quantity;
       }
 
       const totalAmount = subtotal + taxAmount + deliveryFee - discountAmount;
@@ -61,23 +57,25 @@ const saleCreate = async (req, res, next) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           saleNumber, customer_id || null, sale_date, subtotal, discountAmount, taxAmount,
-          deliveryFee, totalAmount, estimatedCogs, payment_method || null, paymentStatus,
+          deliveryFee, totalAmount, 0, paymentStatus,
           amountPaid, remainingBalance, req.user.id,
         ]
       );
       const saleId = saleResult.insertId;
+      createdSale = { id: saleId, sale_number: saleNumber };
+      let totalCogs = 0;
 
       for (const item of productLines) {
-        await conn.query(
+        const [saleItemResult] = await conn.query(
           `INSERT INTO sale_items
             (sale_id, product_id, quantity, unit_price, total_price, cost_price, total_cost)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, 0, 0)`,
           [
             saleId, item.product_id, item.quantity, item.unitPrice,
-            item.unitPrice * item.quantity, item.unitCost, item.unitCost * item.quantity,
+            item.unitPrice * item.quantity,
           ]
         );
-        await adjustOnHand(conn, {
+        const stockAdjustment = await adjustOnHand(conn, {
           productId: item.product_id,
           delta: -item.quantity,
           movementType: "Sale",
@@ -86,9 +84,18 @@ const saleCreate = async (req, res, next) => {
           referenceId: saleId,
           referenceNumber: saleNumber,
           userId: req.user.id,
+          saleId,
+          saleItemId: saleItemResult.insertId,
         });
+        const itemCogs = Number(stockAdjustment.costOfGoods);
+        totalCogs += itemCogs;
+        await conn.query(
+          "UPDATE sale_items SET cost_price = ?, total_cost = ? WHERE id = ?",
+          [Number((itemCogs / item.quantity).toFixed(2)), itemCogs, saleItemResult.insertId]
+        );
       }
 
+      await conn.query("UPDATE sales SET cogs = ? WHERE id = ?", [Number(totalCogs.toFixed(2)), saleId]);
       await conn.query(
         `INSERT INTO income_records
           (reference_type, reference_id, category, description, amount, income_date, payment_method, customer_id, recorded_by)
@@ -102,7 +109,7 @@ const saleCreate = async (req, res, next) => {
         [amountPaid, saleId, sale_date, req.user.id]
       );
     });
-    return success(res, null, "Sale completed and inventory updated", 201);
+    return success(res, createdSale, "Sale completed and inventory updated", 201);
   } catch (err) { next(err); }
 };
 

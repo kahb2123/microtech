@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import ProductCard from "./ProductCard";
+import { useLanguage } from "../../context/LanguageContext";
 
 const ProductCarousel = ({ products, title = "Featured Tech" }) => {
+  const { t } = useLanguage();
   const containerRef = useRef(null);
   const [isScrolling, setIsScrolling] = useState(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -54,8 +56,8 @@ const ProductCarousel = ({ products, title = "Featured Tech" }) => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between mb-10">
           <div>
-            <h2 className="text-3xl font-bold text-white mb-1">{title}</h2>
-            <p className="text-[#A9B9C7] text-sm">Premium computers and accessories</p>
+            <h2 className="text-3xl font-bold text-white mb-1">{t(title)}</h2>
+            <p className="text-[#A9B9C7] text-sm">{t("Premium computers and accessories")}</p>
           </div>
           <button
             onClick={() => {
@@ -64,7 +66,7 @@ const ProductCarousel = ({ products, title = "Featured Tech" }) => {
             }}
             className="text-sm font-medium text-[#32B9FF] hover:text-[#079FE8] transition-colors flex items-center gap-1 px-4 py-2 rounded-lg border border-[#079FE8]/20 hover:bg-[#079FE8]/10"
           >
-            View All Products <ChevronRight size={16} />
+            {t("View All Products")} <ChevronRight size={16} />
           </button>
         </div>
 

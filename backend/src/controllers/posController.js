@@ -66,7 +66,9 @@ const posMyDailySales = async (req, res, next) => {
               COALESCE(SUM(total_amount),0) as total_sales,
               COALESCE(SUM(amount_paid),0) as total_paid,
               COALESCE(SUM(remaining_balance),0) as total_balance,
-              COALESCE(SUM(discount),0) as total_discount
+              COALESCE(SUM(discount),0) as total_discount,
+              COALESCE(SUM(cogs),0) as cogs,
+              COALESCE(SUM(total_amount - cogs),0) as gross_profit
        FROM sales
        WHERE created_by = ? AND DATE(created_at) = ?`,
       [staffId, targetDate]
@@ -107,7 +109,9 @@ const posMySalesSummary = async (req, res, next) => {
               COALESCE(SUM(total_amount),0) as total_sales,
               COALESCE(SUM(amount_paid),0) as total_paid,
               COALESCE(SUM(remaining_balance),0) as total_balance,
-              COALESCE(SUM(discount),0) as total_discount
+              COALESCE(SUM(discount),0) as total_discount,
+              COALESCE(SUM(cogs),0) as cogs,
+              COALESCE(SUM(total_amount - cogs),0) as gross_profit
        FROM sales
        WHERE created_by = ? AND DATE(created_at) >= ? AND DATE(created_at) <= ?`,
       [staffId, startDate, now.toISOString().slice(0, 10)]
@@ -117,7 +121,9 @@ const posMySalesSummary = async (req, res, next) => {
       `SELECT DATE(created_at) as date,
               COUNT(*) as sales_count,
               COALESCE(SUM(total_amount),0) as total_sales,
-              COALESCE(SUM(amount_paid),0) as total_paid
+              COALESCE(SUM(amount_paid),0) as total_paid,
+              COALESCE(SUM(cogs),0) as cogs,
+              COALESCE(SUM(total_amount - cogs),0) as gross_profit
        FROM sales
        WHERE created_by = ? AND DATE(created_at) >= ? AND DATE(created_at) <= ?
        GROUP BY DATE(created_at)

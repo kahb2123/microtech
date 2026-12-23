@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { DollarSign, ShoppingCart, CreditCard, TrendingUp } from "lucide-react";
 import { formatCurrency } from "../utils/badge";
@@ -18,7 +19,7 @@ const MyDailySales = () => {
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-bold text-dark">My Daily Sales</h1>
+        <h1 className="text-2xl font-bold text-dark"><LocalizedText>My Daily Sales</LocalizedText></h1>
         <div className="flex items-center gap-2">
           <input type="date" className="input w-44" value={date} onChange={(e) => setDate(e.target.value)} />
           <button onClick={load} className="btn-primary px-4 py-2">Load</button>

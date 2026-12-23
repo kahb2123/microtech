@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { Search, X } from "lucide-react";
 import { formatCurrency, badgeClass } from "../utils/badge";
@@ -40,7 +41,7 @@ const MySales = () => {
 
   return (
     <div className="p-6">
-      <h1 className="text-2xl font-bold text-dark mb-4">My Sales History</h1>
+      <h1 className="text-2xl font-bold text-dark mb-4"><LocalizedText>My Sales History</LocalizedText></h1>
       <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 mb-4 flex flex-wrap gap-3 items-end">
         <div className="relative">
           <Search size={16} className="absolute left-3 top-3 text-gray-400" />

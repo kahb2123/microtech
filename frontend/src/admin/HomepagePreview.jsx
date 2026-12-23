@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import LocalizedText from "../components/LocalizedText";
 import { Link } from "react-router-dom";
 import API from "../services/api";
 import { Monitor, Eye, Save, ExternalLink } from "lucide-react";
@@ -39,7 +40,7 @@ const AdminHomepagePreview = () => {
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-white">Website Preview</h1>
+          <h1 className="text-2xl font-bold text-white"><LocalizedText>Website Preview</LocalizedText></h1>
           <p className="text-[#A9B9C7]">Preview how the public homepage will appear to visitors.</p>
         </div>
         <div className="flex gap-3">

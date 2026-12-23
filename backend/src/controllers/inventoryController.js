@@ -20,6 +20,13 @@ const inventoryList = async (req, res, next) => {
               i.min_stock_level, i.cost_value as inventory_value,
               CASE WHEN i.quantity_on_hand > 0 THEN i.cost_value / i.quantity_on_hand ELSE 0 END as average_unit_cost,
               i.updated_at,
+              (SELECT COUNT(*) FROM inventory_batches b
+               WHERE b.product_id = i.product_id AND b.remaining_quantity > 0) as active_batch_count,
+              (SELECT MIN(b.purchase_date) FROM inventory_batches b
+               WHERE b.product_id = i.product_id AND b.remaining_quantity > 0) as oldest_active_batch_date,
+              (SELECT MAX(b.purchase_date) FROM inventory_batches b
+               WHERE b.product_id = i.product_id AND b.source_type = 'PURCHASE'
+                 AND b.remaining_quantity > 0) as latest_purchase_date,
               COALESCE(NULLIF(p.name, ''), CONCAT_WS(' ', p.brand, p.model)) as name,
               p.sku, p.brand, p.model, p.is_active, c.name as category_name
        FROM inventory i
@@ -28,6 +35,29 @@ const inventoryList = async (req, res, next) => {
        ${whereSql}
        ORDER BY p.name ASC`,
       params
+    );
+    return success(res, rows);
+  } catch (err) { next(err); }
+};
+
+const inventoryBatches = async (req, res, next) => {
+  try {
+    const productId = Number(req.params.productId);
+    if (!Number.isSafeInteger(productId) || productId <= 0) {
+      return error(res, "Invalid product ID", 400);
+    }
+    const [rows] = await query(
+      `SELECT b.id, b.source_type, b.product_id, b.purchase_id, b.purchase_item_id,
+              b.purchase_date, b.purchase_timestamp, b.quantity_purchased,
+              b.remaining_quantity, b.unit_cost,
+              ROUND(b.remaining_quantity * b.unit_cost, 2) as remaining_value,
+              b.supplier_id, b.batch_reference, p.purchase_number, s.name as supplier_name
+       FROM inventory_batches b
+       LEFT JOIN purchases p ON p.id = b.purchase_id
+       LEFT JOIN suppliers s ON s.id = b.supplier_id
+       WHERE b.product_id = ?
+       ORDER BY b.purchase_date ASC, b.purchase_timestamp ASC, b.id ASC`,
+      [productId]
     );
     return success(res, rows);
   } catch (err) { next(err); }
@@ -43,7 +73,13 @@ const inventorySummary = async (req, res, next) => {
               COALESCE(SUM(i.cost_value), 0) as inventory_value,
               COALESCE(SUM(GREATEST(i.quantity_on_hand - i.quantity_reserved, 0) > 0
                 AND GREATEST(i.quantity_on_hand - i.quantity_reserved, 0) <= i.min_stock_level), 0) as low_stock_count,
-              COALESCE(SUM(GREATEST(i.quantity_on_hand - i.quantity_reserved, 0) = 0), 0) as out_of_stock_count
+              COALESCE(SUM(GREATEST(i.quantity_on_hand - i.quantity_reserved, 0) = 0), 0) as out_of_stock_count,
+              (SELECT COUNT(*) FROM inventory_batches b
+               WHERE b.source_type = 'PURCHASE' AND b.remaining_quantity > 0) as active_purchase_batch_count,
+              (SELECT MIN(b.purchase_date) FROM inventory_batches b
+               WHERE b.source_type = 'PURCHASE' AND b.remaining_quantity > 0) as oldest_purchase_date,
+              (SELECT MAX(b.purchase_date) FROM inventory_batches b
+               WHERE b.source_type = 'PURCHASE' AND b.remaining_quantity > 0) as latest_purchase_date
        FROM inventory i
        JOIN products p ON p.id = i.product_id`
     );
@@ -88,7 +124,8 @@ const stockAdjustment = async (req, res, next) => {
   try {
     const {
       product_id, quantity, movement_type, reason, reference_type,
-      reference_id, reference_number, unit_cost,
+      reference_id, reference_number, unit_cost, batch_id, sale_item_id,
+      approved_for_resale,
     } = req.body;
     const allowedTypes = ["Manual Adjustment", "Damaged", "Lost", "Customer Return", "Supplier Return"];
     if (!product_id || !movement_type || !allowedTypes.includes(movement_type)) {
@@ -100,6 +137,13 @@ const stockAdjustment = async (req, res, next) => {
     if (!Number.isInteger(enteredQuantity) || enteredQuantity === 0) {
       return error(res, "Quantity must be a non-zero whole number", 400);
     }
+    if (movement_type === "Supplier Return" && !batch_id) {
+      return error(res, "Select the original purchase batch for a supplier return", 400);
+    }
+    if (movement_type === "Customer Return" &&
+        (!batch_id || !sale_item_id || ![true, 1, "true", "1"].includes(approved_for_resale))) {
+      return error(res, "A customer return requires its original sale item and batch, and resale approval", 400);
+    }
 
     let delta;
     if (movement_type === "Manual Adjustment") {
@@ -110,7 +154,7 @@ const stockAdjustment = async (req, res, next) => {
     }
 
     await transaction(async (conn) => {
-      await adjustOnHand(conn, {
+      const adjustment = await adjustOnHand(conn, {
         productId: Number(product_id),
         delta,
         movementType: movement_type,
@@ -120,7 +164,54 @@ const stockAdjustment = async (req, res, next) => {
         referenceNumber: reference_number,
         userId: req.user.id,
         unitCost: unit_cost,
+        batchId: batch_id ? Number(batch_id) : null,
+        saleItemId: sale_item_id ? Number(sale_item_id) : null,
       });
+      if (adjustment.returnDetails) {
+        await conn.query(
+          `INSERT INTO income_records
+            (reference_type, reference_id, category, description, amount, income_date,
+             payment_method, customer_id, recorded_by)
+           SELECT 'sale_return', s.id, 'Product Sales', ?, ?, CURRENT_DATE(),
+                  s.payment_method, s.customer_id, ?
+           FROM sales s
+           WHERE s.id = ?`,
+          [
+            `Resale-approved return for ${adjustment.returnDetails.saleNumber}`,
+            -adjustment.returnDetails.revenue,
+            req.user.id,
+            adjustment.returnDetails.saleId,
+          ]
+        );
+      }
+      if (adjustment.supplierReturnDetails) {
+        const credit = adjustment.supplierReturnDetails;
+        await conn.query(
+          `INSERT INTO supplier_return_credits
+            (inventory_batch_id, purchase_id, supplier_id, product_id, quantity,
+             unit_cost, credit_amount, reference_number, reason, recorded_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            credit.batchId,
+            credit.purchaseId,
+            credit.supplierId,
+            credit.productId,
+            credit.quantity,
+            credit.unitCost,
+            credit.creditAmount,
+            reference_number || null,
+            String(reason).trim(),
+            req.user.id,
+          ]
+        );
+        const [result] = await conn.query(
+          "UPDATE suppliers SET outstanding_balance = outstanding_balance - ? WHERE id = ?",
+          [credit.creditAmount, credit.supplierId]
+        );
+        if (result.affectedRows !== 1) {
+          throw Object.assign(new Error("Supplier balance could not be updated for this return"), { statusCode: 409 });
+        }
+      }
     });
     return success(res, null, "Inventory adjustment recorded");
   } catch (err) { next(err); }
@@ -184,5 +275,6 @@ const movementsList = async (req, res, next) => {
 };
 
 module.exports = {
-  inventoryList, inventorySummary, lowStock, outOfStock, stockAdjustment, updateMinimumStock, movementsList
+  inventoryList, inventoryBatches, inventorySummary, lowStock, outOfStock,
+  stockAdjustment, updateMinimumStock, movementsList
 };

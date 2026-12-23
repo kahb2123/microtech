@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { Eye, Pencil, Plus, Trash2, X } from "lucide-react";
 import { formatCurrency, badgeClass } from "../utils/badge";
@@ -178,7 +179,7 @@ const AdminPurchases = () => {
     <div className="p-3 sm:p-6">
       <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-dark">Purchases</h1>
+          <h1 className="text-2xl font-bold text-dark"><LocalizedText>Purchases</LocalizedText></h1>
           <p className="text-sm text-gray-500">Received purchases immediately update on-hand stock, valuation, and movement history in Inventory.</p>
         </div>
         {canManagePurchases && (

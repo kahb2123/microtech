@@ -21,7 +21,7 @@ const CategoryCard = ({ category, fallbackImage }) => {
   return (
     <Link
       to={`/products?category=${category.id}`}
-      className="group relative flex flex-col items-center justify-center cursor-pointer"
+      className="group relative flex w-44 flex-none snap-start flex-col items-center justify-center cursor-pointer sm:w-48 lg:w-52"
     >
       {/* Glowing circular platform */}
       <div className="relative z-10 w-40 h-40 rounded-full flex items-center justify-center">
