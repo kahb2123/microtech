@@ -26,13 +26,13 @@ const AdminSales = () => {
         </div>
         <div className="overflow-x-auto">
           <table className="table">
-            <thead><tr><th>Sale #</th><th>Customer</th><th>Product Type</th><th className="text-right">Total</th><th className="text-right">COGS</th><th className="text-right">Paid</th><th className="text-center">Payment</th><th className="text-right">Date</th></tr></thead>
+            <thead><tr><th>Sale #</th><th>Customer</th><th>Product Name</th><th className="text-right">Total</th><th className="text-right">COGS</th><th className="text-right">Paid</th><th className="text-center">Payment</th><th className="text-right">Date</th></tr></thead>
             <tbody>
               {loading ? <tr><td colSpan="8" className="text-center py-8 text-gray-500">Loading...</td></tr> : sales.map((s) => (
                 <tr key={s.id} className="hover:bg-gray-50">
                   <td className="text-sm font-medium text-dark">{s.sale_number}</td>
                   <td className="text-sm text-gray-700">{s.first_name && s.last_name ? `${s.first_name} ${s.last_name}` : "Walk-in"}</td>
-                  <td className="text-sm text-gray-700">{s.product_type || "-"}</td>
+                  <td className="text-sm text-gray-700">{s.product_names || "-"}</td>
                   <td className="text-sm font-medium text-dark text-right">{formatCurrency(s.total_amount)}</td>
                   <td className="text-sm text-gray-500 text-right">{formatCurrency(s.cogs)}</td>
                   <td className="text-sm text-gray-500 text-right">{formatCurrency(s.amount_paid)}</td>
