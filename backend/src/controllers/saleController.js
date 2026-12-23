@@ -116,7 +116,15 @@ const saleCreate = async (req, res, next) => {
 const saleList = async (req, res, next) => {
   try {
     const [rows] = await query(
-      `SELECT s.*, c.first_name, c.last_name, c.phone
+      `SELECT s.*, c.first_name, c.last_name, c.phone,
+              (SELECT GROUP_CONCAT(
+                 DISTINCT COALESCE(NULLIF(cat.name, ''), NULLIF(p.name, ''), CONCAT_WS(' ', p.brand, p.model))
+                 ORDER BY cat.name SEPARATOR ', '
+               )
+               FROM sale_items si
+               JOIN products p ON p.id = si.product_id
+               LEFT JOIN categories cat ON cat.id = p.category_id
+               WHERE si.sale_id = s.id) AS product_type
        FROM sales s
        LEFT JOIN customers c ON c.id = s.customer_id
        ORDER BY s.created_at DESC`
