@@ -19,7 +19,7 @@ const HeroSection = () => {
   }, []);
 
   return (
-    <section className="relative overflow-hidden min-h-[700px] flex items-center justify-center">
+    <section className="customer-hero relative overflow-hidden min-h-[700px] flex items-center justify-center">
       {/* Dark blue gradient background */}
       <div className="absolute inset-0 bg-gradient-to-br from-[#071521] via-[#071521] to-[#071521]"></div>
 

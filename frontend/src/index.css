@@ -254,6 +254,33 @@
   --tw-gradient-to: var(--color-bg-page) var(--tw-gradient-to-position) !important;
 }
 
+.public-site .customer-hero h1,
+.public-site .customer-hero [class~="text-white"]:not(a):not(button) {
+  color: var(--text-on-dark) !important;
+}
+
+.public-site .customer-hero [class~="text-[#A9B9C7]"],
+.public-site .customer-hero [class~="text-[#D2DEE8]"] {
+  color: #E2E8F0 !important;
+}
+
+.public-site .customer-hero [class~="text-[#32B9FF]"] {
+  color: #7DD3FC !important;
+}
+
+.public-site .customer-hero [class*="from-[#071521]"] {
+  --tw-gradient-from: rgb(7 21 33 / 88%) var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(7 21 33 / 0%) var(--tw-gradient-to-position) !important;
+}
+
+.public-site .customer-hero [class*="via-[#071521]"] {
+  --tw-gradient-via: rgb(7 21 33 / 65%) var(--tw-gradient-via-position) !important;
+}
+
+.public-site .customer-hero [class*="to-[#071521]"] {
+  --tw-gradient-to: rgb(7 21 33 / 30%) var(--tw-gradient-to-position) !important;
+}
+
 .public-site nav.fixed button,
 .public-site nav.fixed a[href="/cart"] svg,
 .public-site nav.fixed #mobile-menu-btn {

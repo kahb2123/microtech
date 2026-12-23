@@ -1,7 +1,8 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { CartProvider } from "./hooks/useCart";
 import { LanguageProvider, useLanguage } from "./context/LanguageContext";
+import { useEffect } from "react";
 
 // Public pages
 import Home from "./pages/customer/Home";
@@ -53,7 +54,13 @@ const AdminProtected = ({ children }) => {
   return children;
 };
 
-const PublicRoutes = ({ children }) => <PublicPage>{children}</PublicPage>;
+const ScrollToTop = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+};
 
 const AdminHome = () => {
   const { hasPermission } = useAuth();
@@ -91,6 +98,7 @@ const App = () => {
         <CartProvider>
           <BrowserRouter future={{ v7_relativeSplatPath: true }}>
             <div className="min-h-screen bg-page-bg">
+              <ScrollToTop />
               <Routes>
               {/* Public */}
               <Route path="/" element={<PublicPage><Home /></PublicPage>} />
