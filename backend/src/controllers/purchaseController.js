@@ -8,9 +8,10 @@ const MAX_QUANTITY = 2147483647;
 const MAX_TOTAL = 9999999999999.99;
 
 const parsePurchaseData = (body) => {
-  const supplierId = Number(body.supplier_id);
-  if (!Number.isSafeInteger(supplierId) || supplierId <= 0) {
-    return { error: "A valid supplier is required" };
+  const supplierValue = String(body.supplier_id ?? "").trim();
+  const supplierId = supplierValue ? Number(supplierValue) : null;
+  if (supplierId !== null && (!Number.isSafeInteger(supplierId) || supplierId <= 0)) {
+    return { error: "Select a valid supplier or leave the supplier empty" };
   }
 
   const purchaseDate = String(body.purchase_date || "").trim();
@@ -195,8 +196,10 @@ const purchaseCreate = async (req, res, next) => {
 
     let purchaseId;
     await transaction(async (conn) => {
-      const [suppliers] = await conn.query("SELECT id FROM suppliers WHERE id = ? FOR UPDATE", [supplierId]);
-      if (!suppliers.length) throw requestError("Supplier not found", 404);
+      if (supplierId !== null) {
+        const [suppliers] = await conn.query("SELECT id FROM suppliers WHERE id = ? FOR UPDATE", [supplierId]);
+        if (!suppliers.length) throw requestError("Supplier not found", 404);
+      }
       const purchaseNumber = `PUR${Date.now()}`;
       const [result] = await conn.query(
         `INSERT INTO purchases
@@ -255,8 +258,10 @@ const purchaseUpdate = async (req, res, next) => {
       assertUnreceivedPurchase(purchases[0], currentItems);
       await assertNoPurchaseReferences(conn, purchaseId);
 
-      const [suppliers] = await conn.query("SELECT id FROM suppliers WHERE id = ? FOR UPDATE", [supplierId]);
-      if (!suppliers.length) throw requestError("Supplier not found", 404);
+      if (supplierId !== null) {
+        const [suppliers] = await conn.query("SELECT id FROM suppliers WHERE id = ? FOR UPDATE", [supplierId]);
+        if (!suppliers.length) throw requestError("Supplier not found", 404);
+      }
       for (const item of items) {
         const [products] = await conn.query("SELECT id FROM products WHERE id = ? FOR UPDATE", [item.product_id]);
         if (!products.length) throw requestError(`Product ${item.product_id} does not exist`, 404);

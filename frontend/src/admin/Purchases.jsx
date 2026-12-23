@@ -84,7 +84,7 @@ const AdminPurchases = () => {
       const purchase = response.data.data;
       setEditingId(purchase.id);
       setForm({
-        supplier_id: String(purchase.supplier_id),
+        supplier_id: purchase.supplier_id ? String(purchase.supplier_id) : "",
         purchase_date: purchase.purchase_date?.slice(0, 10) || localDate(),
         payment_method: purchase.payment_method || "",
         additional_costs: String(purchase.additional_costs ?? 0),
@@ -126,7 +126,7 @@ const AdminPurchases = () => {
     try {
       const payload = {
         ...form,
-        supplier_id: Number(form.supplier_id),
+        supplier_id: form.supplier_id ? Number(form.supplier_id) : null,
         additional_costs: Number(form.additional_costs || 0),
         receive_stock: Boolean(form.receive_stock),
         items: form.items.map((item) => ({
@@ -238,9 +238,9 @@ const AdminPurchases = () => {
             <form onSubmit={savePurchase} className="space-y-5">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="label">Supplier *</label>
-                  <select className="input" value={form.supplier_id} onChange={(event) => setForm({ ...form, supplier_id: event.target.value })} required>
-                    <option value="">Select supplier</option>
+                  <label className="label">Supplier</label>
+                  <select className="input" value={form.supplier_id} onChange={(event) => setForm({ ...form, supplier_id: event.target.value })}>
+                    <option value="">No supplier</option>
                     {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
                   </select>
                 </div>
