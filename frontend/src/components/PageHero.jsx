@@ -53,7 +53,6 @@ const PageHero = ({ title, subtitle, actions, children, className = "" }) => {
             alt=""
             aria-hidden="true"
             loading="eager"
-            fetchPriority="high"
             decoding="async"
             className="absolute inset-0 z-0 h-full w-full object-cover object-center"
           />
