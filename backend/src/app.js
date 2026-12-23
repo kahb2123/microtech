@@ -30,18 +30,25 @@ const posRoutes = require("./routes/posRoutes");
 const app = express();
 const uploadDirectory = path.resolve(__dirname, "..", config.UPLOAD_DIR);
 const missingImagePlaceholder = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480"><rect width="640" height="480" fill="#f1f5f9"/><g fill="none" stroke="#94a3b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"><rect x="176" y="130" width="288" height="190" rx="14"/><path d="M136 365h368l-28-45H164z"/></g><text x="320" y="425" text-anchor="middle" fill="#64748b" font-family="Arial,sans-serif" font-size="24">Image unavailable</text></svg>`;
+const uploadAllowedOrigins = new Set([
+  ...config.CORS_ORIGINS,
+  "https://microtech-phi.vercel.app",
+]);
+const normalizeOrigin = (origin) => {
+  try {
+    return new URL(origin).origin;
+  } catch {
+    return "";
+  }
+};
 
-app.use(helmet());
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+}));
 app.use(cors({
   origin: (origin, callback) => {
-    let normalizedOrigin = "";
-    if (origin) {
-      try {
-        normalizedOrigin = new URL(origin).origin;
-      } catch {
-        return callback(null, false);
-      }
-    }
+    const normalizedOrigin = origin ? normalizeOrigin(origin) : "";
+    if (origin && !normalizedOrigin) return callback(null, false);
     const allowed = !origin ||
       config.CORS_ORIGINS.includes("*") ||
       config.CORS_ORIGINS.includes(normalizedOrigin);
@@ -55,6 +62,15 @@ app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
 app.use("/uploads", (req, res, next) => {
   res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+  const origin = req.get("Origin");
+  const normalizedOrigin = origin ? normalizeOrigin(origin) : "";
+  if (!origin) {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+  } else if (normalizedOrigin &&
+      (uploadAllowedOrigins.has("*") || uploadAllowedOrigins.has(normalizedOrigin))) {
+    res.setHeader("Access-Control-Allow-Origin", normalizedOrigin);
+    res.vary("Origin");
+  }
   next();
 });
 app.use("/uploads", express.static(uploadDirectory));
