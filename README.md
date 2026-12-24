@@ -105,6 +105,9 @@ JWT_EXPIRES_IN=7d
 BCRYPT_SALT_ROUNDS=10
 CORS_ORIGIN=https://your-frontend-domain.com
 UPLOAD_DIR=uploads
+CLOUDINARY_CLOUD_NAME=your-cloudinary-cloud-name
+CLOUDINARY_API_KEY=your-cloudinary-api-key
+CLOUDINARY_API_SECRET=your-cloudinary-api-secret
 ```
 
 ## License

@@ -1,6 +1,6 @@
 const router = require("express").Router();
 const { authenticate, authorizePermission } = require("../middleware/auth");
-const { upload } = require("../middleware/upload");
+const { upload, memoryUpload } = require("../middleware/upload");
 const {
   // Public
   homepagePublic,
@@ -60,7 +60,7 @@ router.put("/trust-items/:id", authenticate, authorizePermission("manage_homepag
 
 // ============ ADMIN: Media ============
 router.get("/media", authenticate, authorizePermission("manage_homepage"), mediaList);
-router.post("/media", authenticate, authorizePermission("manage_homepage"), upload.single("image"), mediaUpload);
+router.post("/media", authenticate, authorizePermission("manage_homepage"), memoryUpload.single("image"), mediaUpload);
 router.delete("/media/:id", authenticate, authorizePermission("manage_homepage"), mediaDelete);
 
 // ============ ADMIN: Publication ============

@@ -1,5 +1,7 @@
 const { query, transaction } = require("../config/db");
 const { success, error } = require("../utils/apiResponse");
+const config = require("../config/env");
+const { uploadImage, deleteImage } = require("../utils/cloudinary");
 const { uploadDir } = require("../middleware/upload");
 const fs = require("fs");
 const path = require("path");
@@ -130,8 +132,8 @@ const homepageHeroBanner = async (req, res, next) => {
 
     const promotionalBanner = banners[0] || {};
     const configuredImage = heroItems[0]?.custom_image_url || settingsMap.hero_image_url || "";
-    const desktopImage = configuredImage || promotionalBanner.desktop_image_url || promotionalBanner.mobile_image_url || "";
-    const mobileImage = settingsMap.hero_mobile_image_url || promotionalBanner.mobile_image_url || desktopImage;
+    const desktopImage = promotionalBanner.desktop_image_url || configuredImage || promotionalBanner.mobile_image_url || "";
+    const mobileImage = promotionalBanner.mobile_image_url || settingsMap.hero_mobile_image_url || desktopImage;
 
     res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
     return success(res, { desktop_image_url: desktopImage, mobile_image_url: mobileImage });
@@ -351,31 +353,51 @@ const mediaList = async (req, res, next) => {
 };
 
 const mediaUpload = async (req, res, next) => {
+  let uploadedImage;
   try {
     if (!req.file) return error(res, "No file uploaded", 400);
+    if (!config.CLOUDINARY_CLOUD_NAME || !config.CLOUDINARY_API_KEY || !config.CLOUDINARY_API_SECRET) {
+      return error(res, "Cloudinary image storage is not configured", 503);
+    }
+
     const { alt_text } = req.body;
-    const fileUrl = `/uploads/${req.file.filename}`;
+    uploadedImage = await uploadImage(req.file);
+
     const [result] = await query(
       "INSERT INTO homepage_media (file_name, original_name, file_url, file_type, file_size, alt_text, uploaded_by, usage_count) VALUES (?,?,?,?,?,?,?,0)",
-      [req.file.filename, req.file.originalname, fileUrl, req.file.mimetype, req.file.size, alt_text || null, req.user.id]
+      [uploadedImage.public_id, req.file.originalname, uploadedImage.secure_url, req.file.mimetype, req.file.size, alt_text || null, req.user.id]
     );
-    return success(res, { id: result.insertId, file_url: fileUrl }, "Media uploaded", 201);
-  } catch (err) { next(err); }
+    return success(res, { id: result.insertId, file_url: uploadedImage.secure_url }, "Media uploaded", 201);
+  } catch (err) {
+    if (uploadedImage?.public_id) {
+      try {
+        await deleteImage(uploadedImage.public_id);
+      } catch (cleanupError) {
+        console.error("Failed to clean up uploaded homepage image", cleanupError);
+      }
+    }
+    next(err);
+  }
 };
 
 const mediaDelete = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const [media] = await query("SELECT file_url FROM homepage_media WHERE id = ?", [id]);
+    const [media] = await query("SELECT file_name, file_url FROM homepage_media WHERE id = ?", [id]);
     if (!media.length) return error(res, "Media not found", 404);
     // Check usage
     const [usage] = await query(
-      "SELECT COUNT(*) as c FROM homepage_section_items WHERE custom_image_url = ? OR custom_image_url LIKE ?",
-      [media[0].file_url, `%${media[0].file_url}%`]
+      `SELECT
+         (SELECT COUNT(*) FROM homepage_section_items WHERE custom_image_url = ? OR custom_image_url LIKE ?) +
+         (SELECT COUNT(*) FROM homepage_banners WHERE desktop_image_url = ? OR mobile_image_url = ?) AS c`,
+      [media[0].file_url, `%${media[0].file_url}%`, media[0].file_url, media[0].file_url]
     );
     if (usage[0].c > 0) return error(res, "Cannot delete media currently in use", 400);
-    // Delete file from disk
-    try { fs.unlinkSync(path.join(uploadDir, path.basename(media[0].file_url))); } catch (e) {}
+    if (/^https:\/\/res\.cloudinary\.com\//i.test(media[0].file_url)) {
+      await deleteImage(media[0].file_name);
+    } else {
+      try { fs.unlinkSync(path.join(uploadDir, path.basename(media[0].file_url))); } catch (e) {}
+    }
     await query("DELETE FROM homepage_media WHERE id = ?", [id]);
     return success(res, null, "Media deleted");
   } catch (err) { next(err); }

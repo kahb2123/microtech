@@ -30,4 +30,10 @@ const upload = multer({
   limits: { fileSize: config.MAX_FILE_SIZE },
 });
 
-module.exports = { upload, uploadDir };
+const memoryUpload = multer({
+  storage: multer.memoryStorage(),
+  fileFilter,
+  limits: { fileSize: config.MAX_FILE_SIZE },
+});
+
+module.exports = { upload, memoryUpload, uploadDir };

@@ -41,6 +41,9 @@ module.exports = {
   CORS_ORIGINS: configuredCorsOrigins.length ? configuredCorsOrigins : ["*"],
   UPLOAD_DIR: process.env.UPLOAD_DIR || "uploads",
   MAX_FILE_SIZE: parseInt(process.env.MAX_FILE_SIZE, 10) || 5 * 1024 * 1024,
+  CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME,
+  CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY,
+  CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET,
   BUSINESS: {
     name: "MicroTech Computers",
     description: "Computer sales, computer accessories sales, computer maintenance, repair, and technical support.",

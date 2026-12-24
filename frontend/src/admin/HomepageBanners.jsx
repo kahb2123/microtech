@@ -3,17 +3,61 @@ import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { Image, Plus, Trash2, Save, Clock, Eye } from "lucide-react";
 
+const BannerImageField = ({ id, label, file, imageUrl, onChange }) => {
+  const [previewUrl, setPreviewUrl] = useState(imageUrl);
+
+  useEffect(() => {
+    if (!file) {
+      setPreviewUrl(imageUrl);
+      return undefined;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    setPreviewUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file, imageUrl]);
+
+  const currentName = file?.name || imageUrl?.split("/").pop() || "No image selected";
+
+  return (
+    <div className="min-w-0">
+      <label className="block text-sm font-medium text-[#A9B9C7] mb-1" htmlFor={id}>{label}</label>
+      <div className="flex items-center gap-3 min-w-0">
+        <label className="shrink-0 cursor-pointer rounded-lg border border-[#19384B] bg-[#079FE8]/20 px-4 py-2 text-sm font-semibold text-[#32B9FF] hover:bg-[#079FE8]/40 focus-within:ring-2 focus-within:ring-[#079FE8]">
+          Choose image
+          <input
+            id={id}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            className="sr-only"
+            onChange={onChange}
+          />
+        </label>
+        <span className="min-w-0 truncate text-xs text-[#A9B9C7]" title={currentName}>{currentName}</span>
+      </div>
+      {previewUrl && (
+        <img
+          src={previewUrl}
+          alt={`${label} preview`}
+          className="mt-3 h-20 w-full rounded-lg border border-[#19384B] bg-[#0B1D2B] object-cover"
+        />
+      )}
+    </div>
+  );
+};
+
 const AdminHomepageBanners = () => {
   const [banners, setBanners] = useState([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
+  const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState({
     banner_title: "", banner_subtitle: "", button_text: "", button_url: "",
     desktop_image_url: "", mobile_image_url: "", start_date: "", end_date: "", sort_order: 0, is_active: true
   });
   const [saving, setSaving] = useState(false);
-  const [desktopFile, setDesktopFile] = useState("");
-  const [mobileFile, setMobileFile] = useState("");
+  const [desktopFile, setDesktopFile] = useState(null);
+  const [mobileFile, setMobileFile] = useState(null);
 
   const loadBanners = async () => {
     try {
@@ -32,24 +76,26 @@ const AdminHomepageBanners = () => {
   const openCreate = () => {
     setEditing(null);
     setForm({ banner_title: "", banner_subtitle: "", button_text: "", button_url: "", desktop_image_url: "", mobile_image_url: "", start_date: "", end_date: "", sort_order: 0, is_active: true });
-    setDesktopFile("");
-    setMobileFile("");
-    document.getElementById("banner-modal").classList.remove("hidden");
+    setDesktopFile(null);
+    setMobileFile(null);
+    setModalOpen(true);
   };
 
   const openEdit = (b) => {
     setEditing(b.id);
+    setDesktopFile(null);
+    setMobileFile(null);
     const toLocal = (val) => {
       if (!val) return "";
       // DB returns "YYYY-MM-DD HH:MM:SS" -> convert to datetime-local "YYYY-MM-DDTHH:MM"
       return val.replace(" ", "T").slice(0, 16);
     };
     setForm({ ...b, start_date: toLocal(b.start_date), end_date: toLocal(b.end_date) });
-    document.getElementById("banner-modal").classList.remove("hidden");
+    setModalOpen(true);
   };
 
   const closeModal = () => {
-    document.getElementById("banner-modal").classList.add("hidden");
+    setModalOpen(false);
   };
 
   // Convert a datetime-local value (YYYY-MM-DDTHH:MM) to a MySQL DATETIME string (YYYY-MM-DD HH:MM:SS)
@@ -73,14 +119,16 @@ const AdminHomepageBanners = () => {
         const desktopData = new FormData();
         desktopData.append("image", desktopFile);
         const response = await API.post("/homepage/media", desktopData, { headers: { "Content-Type": "multipart/form-data" } });
-        desktopImageUrl = response.data?.data?.file_url || response.data?.data?.url || desktopImageUrl;
+        desktopImageUrl = response.data?.data?.file_url;
+        if (!desktopImageUrl) throw new Error("Desktop image upload did not return a URL");
       }
 
       if (mobileFile instanceof File) {
         const mobileData = new FormData();
         mobileData.append("image", mobileFile);
         const response = await API.post("/homepage/media", mobileData, { headers: { "Content-Type": "multipart/form-data" } });
-        mobileImageUrl = response.data?.data?.file_url || response.data?.data?.url || mobileImageUrl;
+        mobileImageUrl = response.data?.data?.file_url;
+        if (!mobileImageUrl) throw new Error("Mobile image upload did not return a URL");
       }
 
       const payload = {
@@ -99,7 +147,7 @@ const AdminHomepageBanners = () => {
       closeModal();
       loadBanners();
     } catch (err) {
-      alert("Failed to save banner");
+      alert(err.response?.data?.message || err.message || "Failed to save banner");
     } finally {
       setSaving(false);
     }
@@ -197,14 +245,14 @@ const AdminHomepageBanners = () => {
       </div>
 
       {/* Modal */}
-      <div id="banner-modal" className="fixed inset-0 z-50 bg-black/60 hidden">
-        <div className="absolute inset-y-0 right-0 w-full lg:w-[500px] bg-[#102536] border-l border-[#19384B] shadow-2xl flex flex-col">
-          <div className="p-4 border-b border-[#19384B] flex items-center justify-between">
+      <div id="banner-modal" className={`fixed inset-0 z-50 bg-black/60 ${modalOpen ? "" : "hidden"}`}>
+        <div className="absolute inset-y-0 right-0 flex h-full w-full flex-col border-l border-[#19384B] bg-[#102536] shadow-2xl sm:max-w-xl lg:w-[500px]">
+          <div className="flex shrink-0 items-center justify-between border-b border-[#19384B] p-4">
             <h3 className="font-semibold text-white">{editing ? "Edit Banner" : "New Banner"}</h3>
             <button onClick={closeModal} className="text-[#A9B9C7] hover:text-white"><Eye size={20} /></button>
           </div>
-          <div className="p-6 overflow-y-auto max-h-[60vh]">
-            <form onSubmit={saveBanner} className="space-y-5">
+          <div className="min-h-0 flex-1 overflow-y-auto p-6">
+            <form onSubmit={saveBanner} className="space-y-5 pb-2">
               <div>
                 <label className="block text-sm font-medium text-[#A9B9C7] mb-1">Banner Title</label>
                 <input className="w-full px-4 py-2 rounded-xl bg-[#0B1D2B] border border-[#19384B] text-white focus:border-[#079FE8] focus:outline-none" value={form.banner_title} onChange={(e) => setForm({ ...form, banner_title: e.target.value })} required />
@@ -221,21 +269,33 @@ const AdminHomepageBanners = () => {
                 <label className="block text-sm font-medium text-[#A9B9C7] mb-1">Button URL</label>
                 <input className="w-full px-4 py-2 rounded-xl bg-[#0B1D2B] border border-[#19384B] text-white focus:border-[#079FE8] focus:outline-none" value={form.button_url} onChange={(e) => setForm({ ...form, button_url: e.target.value })} placeholder="/products" />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-[#A9B9C7] mb-1">Desktop Image</label>
-                  <div className="flex items-center gap-3">
-                    <input type="file" accept="image/*" className="block w-full text-sm text-[#A9B9C7] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-[#079FE8]/20 file:text-[#32B9FF] hover:file:bg-[#079FE8]/40 cursor-pointer" onChange={(e) => { if (e.target.files[0]) setDesktopFile(e.target.files[0]); setForm({ ...form, desktop_image_url: "" }); }} />
-                    <span className="text-xs text-[#A9B9C7]">{desktopFile ? "Image selected" : form.desktop_image_url || "No image"}</span>
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-[#A9B9C7] mb-1">Mobile Image</label>
-                  <div className="flex items-center gap-3">
-                    <input type="file" accept="image/*" className="block w-full text-sm text-[#A9B9C7] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-[#079FE8]/20 file:text-[#32B9FF] hover:file:bg-[#079FE8]/40 cursor-pointer" onChange={(e) => { if (e.target.files[0]) setMobileFile(e.target.files[0]); setForm({ ...form, mobile_image_url: "" }); }} />
-                    <span className="text-xs text-[#A9B9C7]">{mobileFile ? "Image selected" : form.mobile_image_url || "No image"}</span>
-                  </div>
-                </div>
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <BannerImageField
+                  id="desktop-banner-image"
+                  label="Desktop Image"
+                  file={desktopFile}
+                  imageUrl={form.desktop_image_url}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setDesktopFile(file);
+                      setForm((current) => ({ ...current, desktop_image_url: "" }));
+                    }
+                  }}
+                />
+                <BannerImageField
+                  id="mobile-banner-image"
+                  label="Mobile Image"
+                  file={mobileFile}
+                  imageUrl={form.mobile_image_url}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setMobileFile(file);
+                      setForm((current) => ({ ...current, mobile_image_url: "" }));
+                    }
+                  }}
+                />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -255,9 +315,11 @@ const AdminHomepageBanners = () => {
                 <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} className="w-5 h-5 text-[#079FE8] bg-[#0B1D2B] border-[#19384B] rounded focus:ring-[#079FE8]" />
                 <label className="text-sm font-medium text-white cursor-pointer">Active</label>
               </div>
-              <button type="submit" disabled={saving} className="w-full py-3 rounded-xl font-semibold text-white bg-[#079FE8] hover:bg-[#32B9FF] transition-all disabled:opacity-50">
-                {saving ? "Saving..." : editing ? "Update Banner" : "Create Banner"}
-              </button>
+              <div className="sticky bottom-0 bg-[#102536] pt-3">
+                <button type="submit" disabled={saving} className="w-full py-3 rounded-xl font-semibold text-white bg-[#079FE8] hover:bg-[#32B9FF] transition-all disabled:opacity-50">
+                  {saving ? "Saving..." : editing ? "Update Banner" : "Create Banner"}
+                </button>
+              </div>
             </form>
           </div>
         </div>
