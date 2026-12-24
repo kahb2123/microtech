@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { FileText, Calendar, Search, TrendingUp, BarChart3, DollarSign } from "lucide-react";
+import { formatCurrency } from "../utils/badge";
 import html2pdf from "html2pdf.js";
 
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
