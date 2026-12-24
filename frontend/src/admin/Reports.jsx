@@ -97,48 +97,46 @@ const AdminReports = () => {
           </tr>
         `).join("")
       : "";
-    const popup = window.open("", "_blank");
-    if (!popup) {
-      window.alert("Allow pop-ups to print or save this report as a PDF.");
-      return;
-    }
 
-    popup.document.open();
-    popup.document.write(`<!doctype html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <title>${escapeHtml(`${type}-report-${new Date().toISOString().slice(0, 10)}`)}</title>
-          <style>
-            @page { size: A4; margin: 16mm; }
-            body { color: #172b3a; font-family: Arial, sans-serif; font-size: 12px; }
-            h1 { margin: 0 0 6px; font-size: 20px; text-transform: capitalize; }
-            p { margin: 0 0 20px; color: #526579; }
-            h2 { margin: 20px 0 8px; font-size: 15px; }
-            table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
-            th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; }
-            th { background: #e8f9ff; text-transform: capitalize; }
-            td.numeric { text-align: right; }
-            tr { page-break-inside: avoid; }
-          </style>
-        </head>
-        <body>
-          <h1>MicroTech Computers - ${escapeHtml(reportTitle)}</h1>
-          <p>Generated: ${escapeHtml(new Date().toLocaleString())}</p>
-          <h2>Report Summary</h2>
-          <table><tbody>${summaryRows}</tbody></table>
-          ${type === "sales" ? `
-            <h2>Products Sold</h2>
-            <table>
-              <thead><tr><th>Product Name</th><th class="numeric">Quantity</th><th class="numeric">Unit Price</th><th class="numeric">Total Price</th><th class="numeric">Cost of Goods</th><th class="numeric">Gross Profit</th></tr></thead>
-              <tbody>${productRows || '<tr><td colspan="6">No product detail rows are available for this period.</td></tr>'}</tbody>
-            </table>
-          ` : ""}
-        </body>
-      </html>`);
-    popup.document.close();
-    popup.focus();
-    popup.print();
+    const container = document.createElement("div");
+    container.style.position = "fixed";
+    container.style.left = "-9999px";
+    container.innerHTML = `
+      <div style="color:#172b3a;font-family:Arial,sans-serif;font-size:12px;width:794px;padding:24px;">
+        <h1 style="margin:0 0 6px;font-size:20px;text-transform:capitalize;">MicroTech Computers - ${escapeHtml(reportTitle)}</h1>
+        <p style="margin:0 0 20px;color:#526579;">Generated: ${escapeHtml(new Date().toLocaleString())}</p>
+        <h2 style="margin:20px 0 8px;font-size:15px;">Report Summary</h2>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:18px;"><tbody>${summaryRows}</tbody></table>
+        ${type === "sales" ? `
+          <h2 style="margin:20px 0 8px;font-size:15px;">Products Sold</h2>
+          <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
+            <thead><tr><th style="border:1px solid #cbd5e1;padding:8px;background:#e8f9ff;text-transform:capitalize;">Product Name</th><th class="numeric" style="border:1px solid #cbd5e1;padding:8px;background:#e8f9ff;text-align:right;">Quantity</th><th class="numeric" style="border:1px solid #cbd5e1;padding:8px;background:#e8f9ff;text-align:right;">Unit Price</th><th class="numeric" style="border:1px solid #cbd5e1;padding:8px;background:#e8f9ff;text-align:right;">Total Price</th><th class="numeric" style="border:1px solid #cbd5e1;padding:8px;background:#e8f9ff;text-align:right;">Cost of Goods</th><th class="numeric" style="border:1px solid #cbd5e1;padding:8px;background:#e8f9ff;text-align:right;">Gross Profit</th></tr></thead>
+            <tbody>${productRows || '<tr><td colspan="6" style="border:1px solid #cbd5e1;padding:8px;">No product detail rows are available for this period.</td></tr>'}</tbody>
+          </table>
+        ` : ""}
+      </div>
+    `;
+    document.body.appendChild(container);
+
+    import("html2pdf.js").then((mod) => {
+      const html2pdf = mod.default || mod;
+      html2pdf()
+        .set({
+          margin: 10,
+          filename: `${type}-report-${new Date().toISOString().slice(0, 10)}.pdf`,
+          image: { type: "jpeg", quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true },
+          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+        })
+        .from(container.firstChild)
+        .save()
+        .then(() => {
+          document.body.removeChild(container);
+        })
+        .catch(() => {
+          document.body.removeChild(container);
+        });
+    });
   };
 
   const exportExcel = () => {
