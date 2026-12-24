@@ -145,6 +145,16 @@ const productCreate = async (req, res, next) => {
     if (!name || !brand || !model || !category_id) {
       return error(res, "Name, brand, model, and category are required", 400);
     }
+    const categoryId = parseNonNegativeInteger("Category", category_id);
+    if (categoryId.error || categoryId.value === 0) {
+      return error(res, "Select a valid product category", 400);
+    }
+    const supplierId = supplier_id
+      ? parseNonNegativeInteger("Supplier", supplier_id)
+      : { value: null };
+    if (supplierId.error || supplierId.value === 0) {
+      return error(res, "Select a valid supplier", 400);
+    }
     const normalizedSku = String(sku || "").trim() || null;
 
     const decimalValues = {
@@ -173,10 +183,10 @@ const productCreate = async (req, res, next) => {
            condition, is_featured, is_active)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          name.trim(), normalizedSku, barcode || null, brand.trim(), model.trim(), category_id,
+          name.trim(), normalizedSku, barcode || null, brand.trim(), model.trim(), categoryId.value,
           description || null, short_description || null, decimalValues.purchase_cost.value,
           decimalValues.selling_price.value, decimalValues.discount_price.value,
-          supplier_id || null, warranty_period || null, condition,
+          supplierId.value, warranty_period || null, condition,
           toFlag(is_featured), is_active === undefined ? 1 : toFlag(is_active),
         ]
       );
@@ -237,6 +247,22 @@ const productUpdate = async (req, res, next) => {
           const parsed = parseProductDecimal(field, req.body[field]);
           if (parsed.error) return error(res, parsed.error, 400);
           fields[field] = parsed.value;
+        } else if (field === "category_id") {
+          const parsed = parseNonNegativeInteger("Category", req.body[field]);
+          if (parsed.error || parsed.value === 0) {
+            return error(res, "Select a valid product category", 400);
+          }
+          fields[field] = parsed.value;
+        } else if (field === "supplier_id") {
+          if (req.body[field] === "" || req.body[field] === null) {
+            fields[field] = null;
+          } else {
+            const parsed = parseNonNegativeInteger("Supplier", req.body[field]);
+            if (parsed.error || parsed.value === 0) {
+              return error(res, "Select a valid supplier", 400);
+            }
+            fields[field] = parsed.value;
+          }
         } else {
           fields[field] = field === "is_featured" || field === "is_active"
             ? toFlag(req.body[field])

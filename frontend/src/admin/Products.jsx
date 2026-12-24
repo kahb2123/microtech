@@ -425,7 +425,7 @@ const AdminProducts = () => {
               </div>
               <div className="space-y-2">
                 {Object.entries(form.specifications).map(([key, value], index) => (
-                  <div key={`${key}-${index}`} className="flex gap-2">
+                  <div key={index} className="flex gap-2">
                     <input className="input" aria-label={t("Specification name")} value={key} onChange={(event) => updateSpecification(key, event.target.value, value)} placeholder={t("Name")} />
                     <input className="input" aria-label={t("Specification value")} value={value} onChange={(event) => updateSpecification(key, key, event.target.value)} placeholder={t("Value")} />
                     <button type="button" onClick={() => {
