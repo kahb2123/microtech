@@ -2,8 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
-import { Search, Plus, Minus, Trash2, Printer, X, UserPlus, User, ShoppingCart, CheckCircle, AlertCircle, Eye } from "lucide-react";
-import { formatCurrency, badgeClass } from "../utils/badge";
+import { Search, Plus, Minus, Trash2, X, UserPlus, User, ShoppingCart, CheckCircle, AlertCircle, Eye } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext";
 import { getImageUrl } from "../utils/imageUrl";
 
@@ -35,8 +34,8 @@ const Pos = () => {
   const [amountPaid, setAmountPaid] = useState("");
   const [orderDiscount, setOrderDiscount] = useState("");
   const [completing, setCompleting] = useState(false);
-  const [receipt, setReceipt] = useState(null);
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
@@ -180,16 +179,12 @@ const Pos = () => {
 
   const completeSale = async () => {
     setError("");
+    setSuccessMessage("");
     if (!cart.length) { setError("Cart is empty"); return; }
     if (!customerMode === "existing" && !selectedCustomer) {
       // walk-in OK
     }
     // walk-in requires name? Optional - allow walk-in without name
-    const customerName = selectedCustomer
-      ? `${selectedCustomer.first_name} ${selectedCustomer.last_name}`.trim()
-      : `${newCustomer.first_name} ${newCustomer.last_name}`.trim();
-    const customerPhone = selectedCustomer ? selectedCustomer.phone : newCustomer.phone;
-
     // If walk-in with name provided, create customer record
     let customerId = selectedCustomer ? selectedCustomer.id : null;
     if (!customerId && customerMode === "walkin" && newCustomer.first_name && newCustomer.last_name && newCustomer.phone) {
@@ -205,7 +200,6 @@ const Pos = () => {
 
     setCompleting(true);
     try {
-      const saleStartedAt = Date.now();
       const res = await API.post("/pos/sales", {
         customer_id: customerId,
         payment_method: paymentMethod,
@@ -213,7 +207,7 @@ const Pos = () => {
         discount: orderDisc,
         items,
       });
-      const sale = res.data.data;
+      const sale = res.data?.data || {};
       // reset
       setCart([]);
       setAmountPaid("");
@@ -222,62 +216,14 @@ const Pos = () => {
       setPaymentMethod("Cash");
       setNewCustomer(emptyCustomer);
       setSelectedCustomer(null);
-
-      let receiptId = sale?.id || sale?.sale_number;
-      let historyLookupError = "";
-      if (!receiptId) {
-        try {
-          const historyResponse = await API.get("/pos/my-sales", { params: { limit: 5 } });
-          const historyData = historyResponse.data?.data;
-          const recentSales = Array.isArray(historyData?.data)
-            ? historyData.data
-            : Array.isArray(historyData) ? historyData : [];
-          const expectedTotal = subtotal - orderDisc;
-          const matchingSale = recentSales.find((candidate) => {
-            const createdAt = new Date(candidate.created_at).getTime();
-            return Number.isFinite(createdAt) &&
-              createdAt >= saleStartedAt - 5 * 60 * 1000 &&
-              Math.abs(Number(candidate.total_amount) - expectedTotal) < 0.01 &&
-              candidate.payment_method === paymentMethod &&
-              String(candidate.customer_id || "") === String(customerId || "");
-          });
-          receiptId = matchingSale?.id || matchingSale?.sale_number;
-        } catch (historyError) {
-          historyLookupError = historyError.response?.data?.message || historyError.message;
-        }
-      }
-      if (!receiptId) {
-        const errorDetails = historyLookupError ? ` Details: ${historyLookupError}` : "";
-        setError(`Sale completed, but the receipt reference could not be found. Verify it in My Sales History and restart the backend if this continues.${errorDetails}`);
-        return;
-      }
-
-      try {
-        const receiptResponse = await API.get(`/pos/receipt/${receiptId}`);
-        setReceipt(receiptResponse.data.data || receiptResponse.data);
-      } catch (receiptError) {
-        setError(receiptError.response?.data?.message || "Sale completed, but the receipt could not be loaded. Find it in My Sales History.");
-      }
+      setSuccessMessage(sale.sale_number
+        ? `Sale ${sale.sale_number} completed successfully.`
+        : "Sale completed successfully.");
     } catch (err) {
       setError(err.response?.data?.message || "Failed to complete sale");
     } finally {
       setCompleting(false);
     }
-  };
-
-  const printReceipt = () => {
-    window.print();
-  };
-
-  const downloadReceipt = () => {
-    // Use browser print-to-PDF via window.print with the receipt in a new window
-    const content = document.getElementById("receipt-print").innerHTML;
-    const w = window.open("", "_blank");
-    if (!w) return;
-    w.document.write(`<html><head><title>Receipt</title><style>body{font-family:Arial,sans-serif;padding:20px;}</style></head><body>${content}</body></html>`);
-    w.document.close();
-    w.focus();
-    w.print();
   };
 
   const staffName = user ? `${user.first_name || ""} ${user.last_name || ""}`.trim() : "";
@@ -292,6 +238,11 @@ const Pos = () => {
       {error && (
         <div className="mb-4 p-3 rounded-lg bg-red-50 text-red-700 text-sm flex items-center gap-2">
           <AlertCircle size={16} /> {error}
+        </div>
+      )}
+      {successMessage && (
+        <div role="status" className="mb-4 flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-700">
+          <CheckCircle size={16} /> {successMessage}
         </div>
       )}
 
@@ -346,7 +297,7 @@ const Pos = () => {
               <input className="input pl-10" placeholder="Search by name, SKU or barcode..." value={productQuery} onChange={(e) => setProductQuery(e.target.value)} />
             </div>
             {searching && <div className="text-sm text-gray-500 mb-2">{productQuery ? "Searching..." : "Loading products..."}</div>}
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-96 overflow-y-auto">
+            <div className="grid h-[65vh] min-h-[24rem] max-h-[48rem] grid-cols-2 gap-3 overflow-y-auto sm:grid-cols-3 md:grid-cols-4">
               {products.map((p) => (
                 <div key={p.id} className="rounded-lg border border-gray-100 bg-white p-2 hover:border-primary hover:shadow-sm">
                   <button type="button" onClick={() => addToCart(p)} className="w-full text-left">
@@ -528,66 +479,6 @@ const Pos = () => {
         </div>
       )}
 
-      {/* Receipt modal */}
-      {receipt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 print:bg-white">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6">
-            <div className="flex items-center justify-between mb-4 print:hidden">
-              <h3 className="text-lg font-bold text-dark">Sale Complete</h3>
-              <button onClick={() => setReceipt(null)} className="text-gray-400 hover:text-gray-600"><X size={20} /></button>
-            </div>
-            <div id="receipt-print" className="receipt">
-              <div className="text-center mb-4">
-                <h2 className="text-xl font-bold text-dark">MicroTech Computers</h2>
-                <p className="text-xs text-gray-600">Addis Ababa, Megenagna, Metebaber Building, 2nd Floor.</p>
-                <p className="text-xs text-gray-600">Phone: 0921778272</p>
-                <p className="text-xs text-gray-600">Telegram: https://t.me/microtech22</p>
-              </div>
-              <div className="border-t border-b border-gray-200 py-2 mb-2 text-xs">
-                <div className="flex justify-between"><span>Sale #:</span><span className="font-medium">{receipt.sale?.sale_number}</span></div>
-                <div className="flex justify-between"><span>Date:</span><span>{new Date(receipt.sale?.created_at || receipt.sale?.sale_date).toLocaleString()}</span></div>
-                <div className="flex justify-between"><span>Customer:</span><span>{receipt.sale?.customer_name || "Walk-in"}</span></div>
-                <div className="flex justify-between"><span>Phone:</span><span>{receipt.sale?.customer_phone || "-"}</span></div>
-                <div className="flex justify-between"><span>Staff:</span><span>{receipt.sale?.staff_first_name} {receipt.sale?.staff_last_name}</span></div>
-              </div>
-              <table className="w-full text-xs mb-2">
-                <thead>
-                  <tr className="border-b border-gray-200">
-                    <th className="text-left py-1">Item</th>
-                    <th className="text-center py-1">Qty</th>
-                    <th className="text-right py-1">Unit</th>
-                    <th className="text-right py-1">Subtotal</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(receipt.items || []).map((it) => (
-                    <tr key={it.id} className="border-b border-gray-100">
-                      <td className="py-1">{it.name || it.product_name} {it.sku ? `(${it.sku})` : ""}</td>
-                      <td className="text-center py-1">{it.quantity}</td>
-                      <td className="text-right py-1">{formatBr(it.unit_price)}</td>
-                      <td className="text-right py-1">{formatBr(it.total_price)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="text-xs space-y-1">
-                <div className="flex justify-between"><span>Subtotal</span><span>{formatBr(receipt.sale?.subtotal)}</span></div>
-                <div className="flex justify-between"><span>Discount</span><span>-{formatBr(receipt.sale?.discount)}</span></div>
-                <div className="flex justify-between font-bold"><span>Grand Total</span><span>{formatBr(receipt.sale?.total_amount)}</span></div>
-                <div className="flex justify-between"><span>Amount Paid</span><span>{formatBr(receipt.sale?.amount_paid)}</span></div>
-                <div className="flex justify-between"><span>Balance Due</span><span>{formatBr(receipt.sale?.remaining_balance)}</span></div>
-                <div className="flex justify-between"><span>Payment Method</span><span>{receipt.sale?.payment_method}</span></div>
-                <div className="flex justify-between"><span>Payment Status</span><span className={badgeClass(receipt.sale?.payment_status)}>{receipt.sale?.payment_status}</span></div>
-              </div>
-              <div className="text-center text-xs text-gray-500 mt-4">Thank you for your purchase!</div>
-            </div>
-            <div className="flex gap-2 mt-4 print:hidden">
-              <button onClick={printReceipt} className="flex-1 btn-primary flex items-center justify-center gap-2"><Printer size={16} /> Print Receipt</button>
-              <button onClick={downloadReceipt} className="flex-1 px-4 py-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-2"><Printer size={16} /> Download PDF</button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

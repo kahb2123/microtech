@@ -3,6 +3,11 @@ const { saleCreate } = require("./saleController");
 const { success, error } = require("../utils/apiResponse");
 
 const toNumber = (v) => (v === null || v === undefined || v === "" ? 0 : Number(v));
+const isValidDate = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
 
 const posCreateSale = (req, res, next) => {
   if (!req.body.sale_date) {
@@ -95,13 +100,28 @@ const posMyDailySales = async (req, res, next) => {
 const posMySalesSummary = async (req, res, next) => {
   try {
     const staffId = req.user.id;
-    const { range = "week" } = req.query;
+    const { range = "week", from, to } = req.query;
     const now = new Date();
+    const today = now.toISOString().slice(0, 10);
     let startDate;
-    if (range === "month") {
+    let endDate;
+    if (from !== undefined || to !== undefined) {
+      if (!isValidDate(from) || !isValidDate(to) || from > to) {
+        return error(res, "A valid start and end date are required", 400);
+      }
+      startDate = from;
+      endDate = to;
+    } else if (range === "day") {
+      startDate = today;
+      endDate = today;
+    } else if (range === "month") {
       startDate = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-    } else {
+      endDate = today;
+    } else if (range === "week") {
       startDate = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      endDate = today;
+    } else {
+      return error(res, "Unsupported sales summary range", 400);
     }
 
     const [summary] = await query(
@@ -114,7 +134,7 @@ const posMySalesSummary = async (req, res, next) => {
               COALESCE(SUM(total_amount - cogs),0) as gross_profit
        FROM sales
        WHERE created_by = ? AND DATE(created_at) >= ? AND DATE(created_at) <= ?`,
-      [staffId, startDate, now.toISOString().slice(0, 10)]
+      [staffId, startDate, endDate]
     );
 
     const [daily] = await query(
@@ -128,15 +148,26 @@ const posMySalesSummary = async (req, res, next) => {
        WHERE created_by = ? AND DATE(created_at) >= ? AND DATE(created_at) <= ?
        GROUP BY DATE(created_at)
        ORDER BY DATE(created_at) DESC`,
-      [staffId, startDate, now.toISOString().slice(0, 10)]
+      [staffId, startDate, endDate]
+    );
+
+    const [byMethod] = await query(
+      `SELECT payment_method,
+              COUNT(*) as count,
+              COALESCE(SUM(amount_paid),0) as total
+       FROM sales
+       WHERE created_by = ? AND DATE(created_at) >= ? AND DATE(created_at) <= ? AND amount_paid > 0
+       GROUP BY payment_method`,
+      [staffId, startDate, endDate]
     );
 
     return success(res, {
-      range,
+      range: from !== undefined || to !== undefined ? "custom" : range,
       start_date: startDate,
-      end_date: now.toISOString().slice(0, 10),
+      end_date: endDate,
       ...summary[0],
       daily_breakdown: daily,
+      by_payment_method: byMethod,
     });
   } catch (err) { next(err); }
 };

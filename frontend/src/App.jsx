@@ -47,8 +47,6 @@ import AdminHomepageMedia from "./admin/HomepageMedia";
 import AdminHomepagePreview from "./admin/HomepagePreview";
 import AdminPos from "./admin/Pos";
 import AdminMySales from "./admin/MySales";
-import AdminMyDailySales from "./admin/MyDailySales";
-import AdminMySalesSummary from "./admin/MySalesSummary";
 
 const AdminProtected = ({ children }) => {
   const { user, loading } = useAuth();
@@ -130,8 +128,8 @@ const App = () => {
                       <Route path="sales" element={<AdminSales />} />
                       <Route path="pos" element={<AdminPos />} />
                       <Route path="my-sales" element={<AdminMySales />} />
-                      <Route path="my-daily-sales" element={<AdminMyDailySales />} />
-                      <Route path="my-sales-summary" element={<AdminMySalesSummary />} />
+                      <Route path="my-daily-sales" element={<Navigate to="/admin/my-sales" replace />} />
+                      <Route path="my-sales-summary" element={<Navigate to="/admin/my-sales" replace />} />
                       <Route path="purchases" element={<AdminPurchases />} />
                       <Route path="suppliers" element={<AdminSuppliers />} />
                       <Route path="customers" element={<AdminCustomers />} />

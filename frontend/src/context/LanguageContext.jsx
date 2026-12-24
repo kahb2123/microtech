@@ -17,6 +17,7 @@ const translations = {
   Orders: "ትዕዛዞች",
   Sales: "ሽያጮች",
   "Quick Sale / POS": "ፈጣን ሽያጭ / POS",
+  "My Sales Report": "የሽያጭ ሪፖርት",
   "My Sales History": "የሽያጭ ታሪክ",
   "My Daily Sales": "የዛሬ ሽያጮቼ",
   "My Sales Summary": "የሽያጭ ማጠቃለያ",
