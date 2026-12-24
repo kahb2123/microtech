@@ -26,8 +26,14 @@ const customerGet = async (req, res, next) => {
 const customerCreate = async (req, res, next) => {
   try {
     const { first_name, last_name, phone, email, address, city, notes } = req.body;
+    const firstName = String(first_name || "").trim();
+    const lastName = String(last_name || "").trim();
+    const customerPhone = String(phone || "").trim();
+    if (!firstName || !lastName || !customerPhone) {
+      return error(res, "First name, last name, and phone are required", 400);
+    }
     const [result] = await query("INSERT INTO customers (first_name, last_name, phone, email, address, city, notes) VALUES (?,?,?,?,?,?,?)",
-      [first_name, last_name, phone, email, address, city, notes]);
+      [firstName, lastName, customerPhone, email || null, address || null, city || null, notes || null]);
     return success(res, { id: result.insertId }, "Customer created", 201);
   } catch (err) { next(err); }
 };
@@ -35,8 +41,15 @@ const customerCreate = async (req, res, next) => {
 const customerUpdate = async (req, res, next) => {
   try {
     const fields = {};
-    for (const f of ["first_name","last_name","phone","email","address","city","notes","total_spent","outstanding_balance"]) {
-      if (req.body[f] !== undefined) fields[f] = req.body[f];
+    for (const f of ["first_name","last_name","phone","email","address","city","notes"]) {
+      if (req.body[f] !== undefined) {
+        fields[f] = ["first_name", "last_name", "phone"].includes(f)
+          ? String(req.body[f] || "").trim()
+          : String(req.body[f] || "").trim() || null;
+        if (["first_name", "last_name", "phone"].includes(f) && !fields[f]) {
+          return error(res, `${f.replace("_", " ")} is required`, 400);
+        }
+      }
     }
     if (Object.keys(fields).length) {
       const set = Object.keys(fields).map(k=>`${k}=?`).join(", ");

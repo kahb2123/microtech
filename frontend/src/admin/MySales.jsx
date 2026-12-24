@@ -251,7 +251,7 @@ const MySales = () => {
                 <tr><td colSpan="7" className="py-8 text-center text-gray-500">No sales found for this period.</td></tr>
               ) : sales.map((sale) => (
                 <tr key={sale.id} className="hover:bg-gray-50">
-                  <td className="text-sm font-medium text-dark">{sale.sale_number}</td>
+                  <td className="text-sm font-medium text-dark">{sale.display_sale_number || sale.sale_number}</td>
                   <td className="text-sm text-gray-700">{sale.customer_name || "Walk-in"}</td>
                   <td className="text-right text-sm font-medium text-dark">{formatCurrency(sale.total_amount)}</td>
                   <td className="text-right text-sm text-gray-500">{formatCurrency(sale.amount_paid)}</td>
@@ -287,7 +287,7 @@ const MySales = () => {
               <button type="button" onClick={() => setSelected(null)} aria-label="Close sale details" className="text-gray-400 hover:text-gray-600"><X size={20} /></button>
             </div>
             <div className="mb-3 space-y-1 text-sm">
-              <div><span className="text-gray-500">Sale #:</span> {selected.sale?.sale_number}</div>
+              <div><span className="text-gray-500">Sale #:</span> {selected.sale?.display_sale_number || selected.sale?.sale_number}</div>
               <div><span className="text-gray-500">Customer:</span> {selected.sale?.customer_name || "Walk-in"}</div>
               <div><span className="text-gray-500">Total:</span> {formatCurrency(selected.sale?.total_amount)}</div>
               <div><span className="text-gray-500">Paid:</span> {formatCurrency(selected.sale?.amount_paid)}</div>

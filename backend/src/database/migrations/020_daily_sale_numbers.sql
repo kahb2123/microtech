@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS sale_number_sequences (
+  sale_date DATE NOT NULL PRIMARY KEY,
+  last_number INT UNSIGNED NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

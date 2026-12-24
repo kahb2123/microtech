@@ -35,7 +35,7 @@ const Checkout = () => {
       toast.success("Order placed successfully!");
       setTimeout(() => { navigate("/order-tracking"); }, 800);
     } catch (err) {
-      toast.error("Failed to place order");
+      toast.error(err.response?.data?.message || "Failed to place order");
       setLoading(false);
     }
   };
@@ -68,6 +68,7 @@ const Checkout = () => {
                     <label className="block text-sm font-medium text-[#A9B9C7] mb-1">Email (optional)</label>
                     <input className="w-full px-4 py-2 rounded-xl bg-[#0B1D2B] border border-[#19384B] text-white focus:border-[#079FE8] focus:outline-none" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="john@example.com" />
                   </div>
+                  <p className="text-xs text-[#A9B9C7]">Your details will be saved in our customer register to process and track this order.</p>
                   <div>
                     <label className="block text-sm font-medium text-[#A9B9C7] mb-1">Delivery Address *</label>
                     <input className="w-full px-4 py-2 rounded-xl bg-[#0B1D2B] border border-[#19384B] text-white focus:border-[#079FE8] focus:outline-none" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Megenagna, ..." required />

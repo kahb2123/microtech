@@ -137,6 +137,10 @@ const assertNoPurchaseReferences = async (conn, purchaseId) => {
     "SELECT id FROM supplier_payments WHERE purchase_id = ? LIMIT 1 FOR UPDATE",
     [purchaseId]
   );
+  const [genericPayments] = await conn.query(
+    "SELECT id FROM payments WHERE LOWER(reference_type) = 'purchase' AND reference_id = ? LIMIT 1 FOR UPDATE",
+    [purchaseId]
+  );
   const [movements] = await conn.query(
     "SELECT id FROM inventory_movements WHERE reference_type = 'purchase' AND reference_id = ? LIMIT 1 FOR UPDATE",
     [purchaseId]
@@ -149,7 +153,7 @@ const assertNoPurchaseReferences = async (conn, purchaseId) => {
     "SELECT id FROM journal_entries WHERE LOWER(reference_type) = 'purchase' AND reference_id = ? LIMIT 1 FOR UPDATE",
     [purchaseId]
   );
-  if (payments.length || movements.length || transactions.length || journalEntries.length) {
+  if (payments.length || genericPayments.length || movements.length || transactions.length || journalEntries.length) {
     throw requestError("This purchase has linked payment, inventory, or accounting records and cannot be changed or deleted", 409);
   }
 };
@@ -157,7 +161,12 @@ const assertNoPurchaseReferences = async (conn, purchaseId) => {
 const purchaseList = async (req, res, next) => {
   try {
     const [rows] = await query(
-      `SELECT p.*, s.name as supplier_name
+      `SELECT p.*, s.name as supplier_name,
+              (SELECT GROUP_CONCAT(DISTINCT COALESCE(NULLIF(product.name, ''), CONCAT_WS(' ', product.brand, product.model))
+                 ORDER BY product.name SEPARATOR ', ')
+               FROM purchase_items pi
+               JOIN products product ON product.id = pi.product_id
+               WHERE pi.purchase_id = p.id) AS product_names
        FROM purchases p
        LEFT JOIN suppliers s ON s.id = p.supplier_id
        ORDER BY p.created_at DESC`
@@ -191,8 +200,9 @@ const purchaseCreate = async (req, res, next) => {
     const parsed = parsePurchaseData(req.body);
     if (parsed.error) return error(res, parsed.error, 400);
     const {
-      supplierId, purchaseDate, paymentMethod, additionalCosts, notes, items, totalAmount, receiveStock,
+      supplierId, purchaseDate, paymentMethod: suppliedPaymentMethod, additionalCosts, notes, items, totalAmount, receiveStock,
     } = parsed.value;
+    const paymentMethod = suppliedPaymentMethod || "Cash";
 
     let purchaseId;
     await transaction(async (conn) => {
@@ -203,15 +213,31 @@ const purchaseCreate = async (req, res, next) => {
       const purchaseNumber = `PUR${Date.now()}`;
       const [result] = await conn.query(
         `INSERT INTO purchases
-          (purchase_number, supplier_id, purchase_date, payment_method, total_amount,
+          (purchase_number, supplier_id, purchase_date, payment_method, total_amount, payment_status,
            additional_costs, notes, status, created_by)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 'Ordered', ?)`,
+          VALUES (?, ?, ?, ?, ?, 'Paid', ?, ?, 'Ordered', ?)`,
         [
           purchaseNumber, supplierId, purchaseDate, paymentMethod, totalAmount,
           additionalCosts, notes || null, req.user.id,
         ]
       );
       purchaseId = result.insertId;
+      const paymentNotes = "Automatically recorded as paid when purchase was created";
+      if (supplierId !== null) {
+        await conn.query(
+          `INSERT INTO supplier_payments
+            (supplier_id, purchase_id, amount, payment_date, payment_method, reference, notes, recorded_by)
+           VALUES (?, ?, ?, CURRENT_DATE(), ?, ?, ?, ?)`,
+          [supplierId, purchaseId, totalAmount, paymentMethod, purchaseNumber, paymentNotes, req.user.id]
+        );
+      } else {
+        await conn.query(
+          `INSERT INTO payments
+            (payment_type, reference_type, reference_id, supplier_id, amount, payment_method, payment_date, notes, recorded_by)
+           VALUES ('Supplier', 'purchase', ?, NULL, ?, ?, CURRENT_DATE(), ?, ?)`,
+          [purchaseId, totalAmount, paymentMethod, paymentNotes, req.user.id]
+        );
+      }
 
       for (const item of items) {
         const [products] = await conn.query("SELECT id FROM products WHERE id = ? FOR UPDATE", [item.product_id]);

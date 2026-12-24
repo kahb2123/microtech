@@ -68,7 +68,12 @@ const orderCreate = async (req, res, next) => {
       customer_name, customer_phone, customer_email, delivery_address, city, order_notes,
       payment_method, items, delivery_fee = 0, discount = 0,
     } = req.body;
-    if (!customer_name || !customer_phone || !Array.isArray(items) || !items.length) {
+    const customerName = String(customer_name || "").trim();
+    const customerPhone = String(customer_phone || "").trim();
+    const customerEmail = String(customer_email || "").trim() || null;
+    const deliveryAddress = String(delivery_address || "").trim() || null;
+    const customerCity = String(city || "").trim() || null;
+    if (!customerName || !customerPhone || !Array.isArray(items) || !items.length) {
       return error(res, "Customer name, phone, and at least one product are required", 400);
     }
     const numericDeliveryFee = Number(delivery_fee);
@@ -93,15 +98,46 @@ const orderCreate = async (req, res, next) => {
       const totalAmount = subtotal + numericDeliveryFee - numericDiscount;
       if (totalAmount < 0) throw inventoryError("Order total cannot be negative");
 
+      const nameParts = customerName.split(/\s+/);
+      const firstName = nameParts.shift();
+      const lastName = nameParts.join(" ");
+      const [existingCustomers] = await conn.query(
+        `SELECT id FROM customers
+         WHERE phone = ?
+           AND LOWER(TRIM(CONCAT_WS(' ', first_name, last_name))) = LOWER(?)
+         ORDER BY id
+         LIMIT 1
+         FOR UPDATE`,
+        [customerPhone, customerName]
+      );
+      let customerId;
+      if (existingCustomers.length) {
+        customerId = existingCustomers[0].id;
+        await conn.query(
+          `UPDATE customers
+           SET first_name = ?, last_name = ?, email = COALESCE(?, email),
+               address = ?, city = ?
+           WHERE id = ?`,
+          [firstName, lastName, customerEmail, deliveryAddress, customerCity, customerId]
+        );
+      } else {
+        const [customerResult] = await conn.query(
+          `INSERT INTO customers (first_name, last_name, phone, email, address, city)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [firstName, lastName, customerPhone, customerEmail, deliveryAddress, customerCity]
+        );
+        customerId = customerResult.insertId;
+      }
+
       orderNumber = `MT${Date.now()}`;
       const [result] = await conn.query(
         `INSERT INTO orders
-          (order_number, customer_name, customer_phone, customer_email, delivery_address, city,
+          (customer_id, order_number, customer_name, customer_phone, customer_email, delivery_address, city,
            order_notes, subtotal, delivery_fee, discount, total_amount, payment_method, payment_status, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Unpaid', 'Pending')`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Unpaid', 'Pending')`,
         [
-          orderNumber, customer_name, customer_phone, customer_email || null,
-          delivery_address || null, city || null, order_notes || null, subtotal,
+          customerId, orderNumber, customerName, customerPhone, customerEmail,
+          deliveryAddress, customerCity, order_notes || null, subtotal,
           numericDeliveryFee, numericDiscount, totalAmount, payment_method || null,
         ]
       );

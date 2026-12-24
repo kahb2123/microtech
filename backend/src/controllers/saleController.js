@@ -7,13 +7,38 @@ const {
   inventoryError,
 } = require("../services/inventoryService");
 
+const isValidDate = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+const nextSaleNumber = async (conn, saleDate) => {
+  await conn.query(
+    `INSERT INTO sale_number_sequences (sale_date, last_number)
+     SELECT ?, COUNT(*) FROM sales WHERE sale_date = ?
+     ON DUPLICATE KEY UPDATE last_number = GREATEST(last_number, VALUES(last_number))`,
+    [saleDate, saleDate]
+  );
+  const [[sequence]] = await conn.query(
+    "SELECT last_number FROM sale_number_sequences WHERE sale_date = ? FOR UPDATE",
+    [saleDate]
+  );
+  const nextNumber = Number(sequence.last_number) + 1;
+  await conn.query(
+    "UPDATE sale_number_sequences SET last_number = ? WHERE sale_date = ?",
+    [nextNumber, saleDate]
+  );
+  return `SAL-${saleDate.replace(/-/g, "")}-${String(nextNumber).padStart(4, "0")}`;
+};
+
 const saleCreate = async (req, res, next) => {
   try {
     const {
       customer_id, sale_date, payment_method, amount_paid = 0, items,
       discount = 0, delivery_fee = 0, tax_amount = 0,
     } = req.body;
-    if (!Array.isArray(items) || !items.length || !sale_date) {
+    if (!Array.isArray(items) || !items.length || !isValidDate(sale_date)) {
       return error(res, "Sale date and at least one product are required", 400);
     }
 
@@ -49,7 +74,7 @@ const saleCreate = async (req, res, next) => {
       const paymentStatus = remainingBalance === 0
         ? "Paid"
         : amountPaid > 0 ? "Partially Paid" : "Unpaid";
-      const saleNumber = `SAL${Date.now()}`;
+      const saleNumber = await nextSaleNumber(conn, sale_date);
       const [saleResult] = await conn.query(
         `INSERT INTO sales
           (sale_number, customer_id, sale_date, subtotal, discount, tax_amount, delivery_fee,
@@ -140,8 +165,43 @@ const saleCreate = async (req, res, next) => {
 
 const saleList = async (req, res, next) => {
   try {
+    const { from, to, search } = req.query;
+    if ((from && !isValidDate(from)) || (to && !isValidDate(to)) || (from && to && from > to)) {
+      return error(res, "A valid start and end date are required", 400);
+    }
+
+    const conditions = [];
+    const params = [];
+    if (from) {
+      conditions.push("s.sale_date >= ?");
+      params.push(from);
+    }
+    if (to) {
+      conditions.push("s.sale_date <= ?");
+      params.push(to);
+    }
+    if (search) {
+      const term = `%${search}%`;
+      conditions.push(`(
+        s.sale_number LIKE ?
+        OR CONCAT('SAL-', DATE_FORMAT(s.sale_date, '%Y%m%d'), '-', LPAD(s.daily_sale_sequence, 4, '0')) LIKE ?
+        OR CONCAT_WS(' ', c.first_name, c.last_name) LIKE ?
+        OR c.phone LIKE ?
+        OR EXISTS (
+          SELECT 1
+          FROM sale_items search_items
+          JOIN products search_products ON search_products.id = search_items.product_id
+          WHERE search_items.sale_id = s.id
+            AND COALESCE(NULLIF(search_products.name, ''), CONCAT_WS(' ', search_products.brand, search_products.model)) LIKE ?
+        )
+      )`);
+      params.push(term, term, term, term, term);
+    }
+    const whereSql = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
     const [rows] = await query(
-      `SELECT s.*, c.first_name, c.last_name, c.phone,
+      `SELECT s.*,
+              CONCAT('SAL-', DATE_FORMAT(s.sale_date, '%Y%m%d'), '-', LPAD(s.daily_sale_sequence, 4, '0')) AS display_sale_number,
+              c.first_name, c.last_name, c.phone,
               (SELECT GROUP_CONCAT(
                  DISTINCT COALESCE(NULLIF(p.name, ''), CONCAT_WS(' ', p.brand, p.model))
                    ORDER BY COALESCE(NULLIF(p.name, ''), CONCAT_WS(' ', p.brand, p.model)) SEPARATOR ', '
@@ -149,9 +209,15 @@ const saleList = async (req, res, next) => {
                FROM sale_items si
                JOIN products p ON p.id = si.product_id
                WHERE si.sale_id = s.id) AS product_names
-       FROM sales s
+       FROM (
+         SELECT sale_rows.*,
+                ROW_NUMBER() OVER (PARTITION BY sale_date ORDER BY id) AS daily_sale_sequence
+         FROM sales sale_rows
+       ) s
        LEFT JOIN customers c ON c.id = s.customer_id
-       ORDER BY s.created_at DESC`
+       ${whereSql}
+       ORDER BY s.created_at DESC`,
+      params
     );
     return success(res, rows);
   } catch (err) { next(err); }
@@ -160,8 +226,16 @@ const saleList = async (req, res, next) => {
 const saleGet = async (req, res, next) => {
   try {
     const [sales] = await query(
-      "SELECT * FROM sales WHERE id = ? OR sale_number = ?",
-      [req.params.id, req.params.id]
+      `SELECT numbered_sales.*,
+              CONCAT('SAL-', DATE_FORMAT(numbered_sales.sale_date, '%Y%m%d'), '-', LPAD(numbered_sales.daily_sale_sequence, 4, '0')) AS display_sale_number
+       FROM (
+         SELECT sale_rows.*,
+                ROW_NUMBER() OVER (PARTITION BY sale_date ORDER BY id) AS daily_sale_sequence
+         FROM sales sale_rows
+       ) numbered_sales
+       WHERE numbered_sales.id = ? OR numbered_sales.sale_number = ?
+          OR CONCAT('SAL-', DATE_FORMAT(numbered_sales.sale_date, '%Y%m%d'), '-', LPAD(numbered_sales.daily_sale_sequence, 4, '0')) = ?`,
+      [req.params.id, req.params.id, req.params.id]
     );
     if (!sales.length) return error(res, "Sale not found", 404);
     const sale = sales[0];

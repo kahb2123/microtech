@@ -15,7 +15,7 @@ const localDate = () => {
 const emptyPurchase = () => ({
   supplier_id: "",
   purchase_date: localDate(),
-  payment_method: "",
+  payment_method: "Cash",
   additional_costs: "0",
   notes: "",
   receive_stock: true,
@@ -191,20 +191,19 @@ const AdminPurchases = () => {
 
       <div className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="table min-w-[850px]">
-            <thead><tr><th>Purchase #</th><th>Supplier</th><th>Date</th><th className="text-right">Total</th><th className="text-center">Status</th><th className="text-center">Payment</th><th className="text-right">Actions</th></tr></thead>
+          <table className="table min-w-[800px]">
+            <thead><tr><th>Product(s)</th><th>Supplier</th><th>Date</th><th className="text-right">Total</th><th className="text-center">Status</th><th className="text-right">Actions</th></tr></thead>
             <tbody>
-              {loading ? <tr><td colSpan="7" className="py-8 text-center text-gray-500">Loading purchases...</td></tr> : purchases.length ? purchases.map((purchase) => (
+              {loading ? <tr><td colSpan="6" className="py-8 text-center text-gray-500">Loading purchases...</td></tr> : purchases.length ? purchases.map((purchase) => (
                 <tr key={purchase.id} className="hover:bg-gray-50">
-                  <td className="text-sm font-medium text-dark">{purchase.purchase_number}</td>
+                  <td className="max-w-xs truncate text-sm font-medium text-dark" title={purchase.product_names || "No products"}>{purchase.product_names || "No products"}</td>
                   <td className="text-sm text-gray-700">{purchase.supplier_name || "-"}</td>
                   <td className="text-sm text-gray-500">{purchase.purchase_date?.slice(0, 10) || "-"}</td>
                   <td className="text-right text-sm font-medium text-dark">{formatCurrency(purchase.total_amount)}</td>
                   <td className="text-center text-sm"><span className={`rounded px-2 py-1 text-xs font-medium ${badgeClass(purchase.status)}`}>{purchase.status}</span></td>
-                  <td className="text-center text-sm"><span className={`rounded px-2 py-1 text-xs font-medium ${badgeClass(purchase.payment_status)}`}>{purchase.payment_status || "Unpaid"}</span></td>
                   <td className="text-right text-sm">
                     <button onClick={() => showDetails(purchase.id)} className="mr-3 inline-flex items-center gap-1 text-primary hover:underline"><Eye size={15} /> Details</button>
-                    {canManagePurchases && purchase.status === "Ordered" && (
+                    {canManagePurchases && purchase.status === "Ordered" && purchase.payment_status === "Unpaid" && (
                       <>
                         <button onClick={() => openEditPurchase(purchase.id)} className="mr-3 inline-flex items-center gap-1 text-primary hover:underline">
                           <Pencil size={14} /> Edit
@@ -221,7 +220,7 @@ const AdminPurchases = () => {
                     )}
                   </td>
                 </tr>
-              )) : <tr><td colSpan="7" className="py-8 text-center text-gray-500">No purchases found.</td></tr>}
+              )) : <tr><td colSpan="6" className="py-8 text-center text-gray-500">No purchases found.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -245,7 +244,10 @@ const AdminPurchases = () => {
                   </select>
                 </div>
                 <div><label className="label">Purchase Date *</label><input className="input" type="date" value={form.purchase_date} onChange={(event) => setForm({ ...form, purchase_date: event.target.value })} required /></div>
-                <div><label className="label">Payment Method</label><input className="input" value={form.payment_method} onChange={(event) => setForm({ ...form, payment_method: event.target.value })} placeholder="Cash, bank transfer..." /></div>
+                <div>
+                  <label className="label">Payment Method (marked Paid on save)</label>
+                  <input className="input" value={form.payment_method} onChange={(event) => setForm({ ...form, payment_method: event.target.value })} placeholder="Cash, bank transfer..." />
+                </div>
                 <div><label className="label">Additional Costs (Br)</label><input className="input" type="number" min="0" step="0.01" value={form.additional_costs} onChange={(event) => setForm({ ...form, additional_costs: event.target.value })} /></div>
               </div>
 

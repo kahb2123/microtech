@@ -9,9 +9,20 @@ const isValidDate = (value) => {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 };
 
+const getBusinessDate = () => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Addis_Ababa",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+};
+
 const posCreateSale = (req, res, next) => {
   if (!req.body.sale_date) {
-    req.body.sale_date = new Date().toISOString().slice(0, 10);
+    req.body.sale_date = getBusinessDate();
   }
   if (!req.body.amount_paid) req.body.amount_paid = 0;
   return saleCreate(req, res, next);
@@ -29,8 +40,13 @@ const posListMySales = async (req, res, next) => {
     const params = [staffId];
 
     if (search) {
-      where.push("(s.sale_number LIKE ? OR CONCAT_WS(' ', c.first_name, c.last_name) LIKE ? OR c.phone LIKE ?)");
-      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+      where.push(`(
+        s.sale_number LIKE ?
+        OR CONCAT('SAL-', DATE_FORMAT(s.sale_date, '%Y%m%d'), '-', LPAD(s.daily_sale_sequence, 4, '0')) LIKE ?
+        OR CONCAT_WS(' ', c.first_name, c.last_name) LIKE ?
+        OR c.phone LIKE ?
+      )`);
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
     }
     if (from) { where.push("s.created_at >= ?"); params.push(from); }
     if (to) { where.push("s.created_at <= ?"); params.push(to + " 23:59:59"); }
@@ -39,9 +55,15 @@ const posListMySales = async (req, res, next) => {
     const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
     const [rows] = await query(
-      `SELECT s.*, CONCAT_WS(' ', c.first_name, c.last_name) as customer_name, c.phone as customer_phone,
+      `SELECT s.*,
+              CONCAT('SAL-', DATE_FORMAT(s.sale_date, '%Y%m%d'), '-', LPAD(s.daily_sale_sequence, 4, '0')) AS display_sale_number,
+              CONCAT_WS(' ', c.first_name, c.last_name) as customer_name, c.phone as customer_phone,
               CONCAT_WS(' ', u.first_name, u.last_name) as staff_name
-       FROM sales s
+       FROM (
+         SELECT sale_rows.*,
+                ROW_NUMBER() OVER (PARTITION BY sale_date ORDER BY id) AS daily_sale_sequence
+         FROM sales sale_rows
+       ) s
        LEFT JOIN customers c ON c.id = s.customer_id
        LEFT JOIN users u ON u.id = s.created_by
        ${whereSql}
@@ -49,7 +71,18 @@ const posListMySales = async (req, res, next) => {
        LIMIT ? OFFSET ?`,
       [...params, take, offset]
     );
-    const [[{ count }]] = await query(`SELECT COUNT(*) as count FROM sales s ${whereSql}`, params);
+    const [[{ count }]] = await query(
+      `SELECT COUNT(*) as count
+       FROM (
+         SELECT sale_rows.*,
+                ROW_NUMBER() OVER (PARTITION BY sale_date ORDER BY id) AS daily_sale_sequence
+         FROM sales sale_rows
+       ) s
+       LEFT JOIN customers c ON c.id = s.customer_id
+       LEFT JOIN users u ON u.id = s.created_by
+       ${whereSql}`,
+      params
+    );
 
     return success(res, {
       data: rows,
@@ -175,13 +208,20 @@ const posMySalesSummary = async (req, res, next) => {
 const posReceiptSale = async (req, res, next) => {
   try {
     const [sales] = await query(
-      `SELECT s.*, CONCAT_WS(' ', c.first_name, c.last_name) as customer_name, c.phone as customer_phone,
+      `SELECT s.*,
+              CONCAT('SAL-', DATE_FORMAT(s.sale_date, '%Y%m%d'), '-', LPAD(s.daily_sale_sequence, 4, '0')) AS display_sale_number,
+              CONCAT_WS(' ', c.first_name, c.last_name) as customer_name, c.phone as customer_phone,
               u.first_name as staff_first_name, u.last_name as staff_last_name, u.email as staff_email
-       FROM sales s
+       FROM (
+         SELECT sale_rows.*,
+                ROW_NUMBER() OVER (PARTITION BY sale_date ORDER BY id) AS daily_sale_sequence
+         FROM sales sale_rows
+       ) s
        LEFT JOIN customers c ON c.id = s.customer_id
        LEFT JOIN users u ON u.id = s.created_by
-       WHERE (s.id = ? OR s.sale_number = ?)`,
-      [req.params.id, req.params.id]
+       WHERE (s.id = ? OR s.sale_number = ?
+         OR CONCAT('SAL-', DATE_FORMAT(s.sale_date, '%Y%m%d'), '-', LPAD(s.daily_sale_sequence, 4, '0')) = ?)`,
+      [req.params.id, req.params.id, req.params.id]
     );
     if (!sales.length) return error(res, "Sale not found", 404);
     const sale = sales[0];
