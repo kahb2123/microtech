@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
-import { Image, Plus, Trash2, Save, Clock, Eye } from "lucide-react";
+import { Image, Plus, Trash2, Save, Clock, Eye, X } from "lucide-react";
 
 const BannerImageField = ({ id, label, file, imageUrl, onChange }) => {
   const [previewUrl, setPreviewUrl] = useState(imageUrl);
@@ -17,24 +17,17 @@ const BannerImageField = ({ id, label, file, imageUrl, onChange }) => {
     return () => URL.revokeObjectURL(objectUrl);
   }, [file, imageUrl]);
 
-  const currentName = file?.name || imageUrl?.split("/").pop() || "No image selected";
-
   return (
     <div className="min-w-0">
       <label className="block text-sm font-medium text-[#A9B9C7] mb-1" htmlFor={id}>{label}</label>
-      <div className="flex items-center gap-3 min-w-0">
-        <label className="shrink-0 cursor-pointer rounded-lg border border-[#19384B] bg-[#079FE8]/20 px-4 py-2 text-sm font-semibold text-[#32B9FF] hover:bg-[#079FE8]/40 focus-within:ring-2 focus-within:ring-[#079FE8]">
-          Choose image
-          <input
-            id={id}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            className="sr-only"
-            onChange={onChange}
-          />
-        </label>
-        <span className="min-w-0 truncate text-xs text-[#A9B9C7]" title={currentName}>{currentName}</span>
-      </div>
+      <input
+        id={id}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        className="block w-full min-w-0 max-w-full cursor-pointer overflow-hidden rounded-lg border border-[#19384B] bg-[#0B1D2B] text-xs text-[#A9B9C7] file:mr-2 file:rounded-full file:border-0 file:bg-[#079FE8]/20 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#32B9FF] hover:file:bg-[#079FE8]/40"
+        onChange={onChange}
+      />
+      {imageUrl && !file && <p className="mt-1 truncate text-xs text-[#A9B9C7]">Current image</p>}
       {previewUrl && (
         <img
           src={previewUrl}
@@ -249,7 +242,14 @@ const AdminHomepageBanners = () => {
         <div className="absolute inset-y-0 right-0 flex h-full w-full flex-col border-l border-[#19384B] bg-[#102536] shadow-2xl sm:max-w-xl lg:w-[500px]">
           <div className="flex shrink-0 items-center justify-between border-b border-[#19384B] p-4">
             <h3 className="font-semibold text-white">{editing ? "Edit Banner" : "New Banner"}</h3>
-            <button onClick={closeModal} className="text-[#A9B9C7] hover:text-white"><Eye size={20} /></button>
+            <button
+              type="button"
+              onClick={closeModal}
+              aria-label="Close banner editor"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-[#A9B9C7] transition-colors hover:bg-[#19384B] hover:text-white"
+            >
+              <X size={20} />
+            </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-6">
             <form onSubmit={saveBanner} className="space-y-5 pb-2">
