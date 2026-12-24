@@ -70,7 +70,7 @@ const AdminReports = () => {
     if (!report) return;
     try {
       const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
-      const margin = 14;
+      const margin = 12;
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
       const contentWidth = pageWidth - margin * 2;
@@ -92,43 +92,108 @@ const AdminReports = () => {
         y += 8;
       };
 
+      const drawTable = (columns, rows) => {
+        const headerHeight = 10;
+        const lineHeight = 4;
+        const drawHeader = () => {
+          let x = margin;
+          columns.forEach((column) => {
+            pdf.setFillColor(232, 249, 255);
+            pdf.setDrawColor(203, 213, 225);
+            pdf.rect(x, y, column.width, headerHeight, "FD");
+            pdf.setFont("helvetica", "bold");
+            pdf.setFontSize(7);
+            pdf.setTextColor(23, 43, 58);
+            const lines = pdf.splitTextToSize(column.title, column.width - 4);
+            pdf.text(lines, x + 2, y + 4.5);
+            x += column.width;
+          });
+          y += headerHeight;
+        };
+
+        ensureSpace(headerHeight);
+        drawHeader();
+        rows.forEach((row, rowIndex) => {
+          const cellLines = columns.map((column, columnIndex) =>
+            pdf.splitTextToSize(String(row[columnIndex] ?? ""), column.width - 4)
+          );
+          const rowHeight = Math.max(8, Math.max(...cellLines.map((lines) => lines.length)) * lineHeight + 4);
+          if (y + rowHeight > pageHeight - margin) {
+            pdf.addPage();
+            y = margin;
+            drawHeader();
+          }
+
+          let x = margin;
+          columns.forEach((column, columnIndex) => {
+            pdf.setFillColor(rowIndex % 2 === 0 ? 255 : 248, rowIndex % 2 === 0 ? 255 : 250, 252);
+            pdf.setDrawColor(203, 213, 225);
+            pdf.rect(x, y, column.width, rowHeight, "FD");
+            pdf.setFont("helvetica", "normal");
+            pdf.setFontSize(7.5);
+            pdf.setTextColor(23, 43, 58);
+            const align = column.align || "left";
+            pdf.text(
+              cellLines[columnIndex],
+              align === "right" ? x + column.width - 2 : x + 2,
+              y + 4.5,
+              { align }
+            );
+            x += column.width;
+          });
+          y += rowHeight;
+        });
+        y += 6;
+      };
+
+      const reportTitle = `${type.replace(/-/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())} Report`;
       pdf.setFont("helvetica", "bold");
       pdf.setFontSize(18);
       pdf.setTextColor(23, 43, 58);
-      pdf.text(`MicroTech Computers - ${type.replace(/-/g, " ")} Report`, margin, y);
+      pdf.text(`MicroTech Computers`, margin, y);
       y += 8;
+      pdf.setFontSize(12);
+      pdf.setTextColor(7, 125, 163);
+      pdf.text(reportTitle, margin, y);
+      y += 7;
       pdf.setFont("helvetica", "normal");
       pdf.setFontSize(9);
       pdf.setTextColor(82, 101, 121);
       pdf.text(`Generated: ${new Date().toLocaleString()}`, margin, y);
       y += 7;
+      const period = range.start_date || range.end_date
+        ? `Period: ${range.start_date || "-"} to ${range.end_date || "-"}`
+        : "Period: All dates";
+      pdf.text(period, margin, y);
+      y += 4;
+      pdf.setDrawColor(7, 159, 232);
+      pdf.setLineWidth(0.6);
+      pdf.line(margin, y, pageWidth - margin, y);
+      y += 7;
 
       addHeading("Report Summary");
       const summary = report.summary || report;
-      Object.entries(summary).forEach(([key, value]) => {
-        const displayValue = typeof value === "object" && value !== null
-          ? JSON.stringify(value)
-          : String(value ?? "");
-        const labelLines = pdf.splitTextToSize(key.replace(/_/g, " "), 48);
-        const valueLines = pdf.splitTextToSize(displayValue, contentWidth - 54);
-        const lineCount = Math.max(labelLines.length, valueLines.length);
-        const rowHeight = lineCount * 4.5 + 3;
-        ensureSpace(rowHeight);
-
-        pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(9);
-        pdf.setTextColor(82, 101, 121);
-        pdf.text(labelLines, margin, y);
-        pdf.setFont("helvetica", "normal");
-        pdf.setTextColor(23, 43, 58);
-        pdf.text(valueLines, margin + 54, y);
-        y += rowHeight;
-        pdf.setDrawColor(226, 232, 240);
-        pdf.line(margin, y - 1, pageWidth - margin, y - 1);
+      const summaryColumns = [
+        { title: "Metric", width: 58 },
+        { title: "Value", width: contentWidth - 58, align: "right" },
+      ];
+      const summaryRows = Object.entries(summary).map(([key, value]) => {
+        const isCurrency = key.includes("value") || key.includes("revenue") || key.includes("cost") ||
+          key.includes("price") || key.includes("profit") ||
+          (key.includes("total") && !["total_sell_product", "total_products", "total_stock", "total_reserved", "available_stock"].includes(key));
+        const displayValue = isCurrency && Number.isFinite(Number(value))
+          ? formatCurrency(Number(value))
+          : typeof value === "object" && value !== null
+            ? JSON.stringify(value)
+            : String(value ?? "");
+        return [
+          key.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+          displayValue,
+        ];
       });
+      drawTable(summaryColumns, summaryRows);
 
       if (type === "sales") {
-        y += 4;
         addHeading("Products Sold");
         const items = Array.isArray(report.items) ? report.items : [];
         if (!items.length) {
@@ -136,24 +201,23 @@ const AdminReports = () => {
           pdf.setFontSize(9);
           pdf.text("No product detail rows are available for this period.", margin, y);
         } else {
-          items.forEach((item) => {
-            const details = [
+          const productColumns = [
+            { title: "Product Name", width: 48 },
+            { title: "Quantity", width: 18, align: "right" },
+            { title: "Unit Price", width: 29, align: "right" },
+            { title: "Total Price", width: 29, align: "right" },
+            { title: "Cost of Goods", width: 31, align: "right" },
+            { title: "Gross Profit", width: 31, align: "right" },
+          ];
+          const productRows = items.map((item) => [
               item.product_name || item.product_type || item.name || "Unknown product",
-              `Quantity: ${item.quantity ?? 0}`,
-              `Unit price: ${formatCurrency(Number(item.unit_price) || 0)}`,
-              `Total: ${formatCurrency(Number(item.total_price) || 0)}`,
-              `Cost: ${formatCurrency(Number(item.cost_of_goods) || 0)}`,
-              `Gross profit: ${formatCurrency(Number(item.gross_profit) || 0)}`,
-            ].join(" | ");
-            const lines = pdf.splitTextToSize(details, contentWidth);
-            const rowHeight = lines.length * 4.5 + 4;
-            ensureSpace(rowHeight);
-            pdf.setFont("helvetica", "normal");
-            pdf.setFontSize(8);
-            pdf.setTextColor(23, 43, 58);
-            pdf.text(lines, margin, y);
-            y += rowHeight;
-          });
+              String(item.quantity ?? 0),
+              formatCurrency(Number(item.unit_price) || 0),
+              formatCurrency(Number(item.total_price) || 0),
+              formatCurrency(Number(item.cost_of_goods) || 0),
+              formatCurrency(Number(item.gross_profit) || 0),
+          ]);
+          drawTable(productColumns, productRows);
         }
       }
 
