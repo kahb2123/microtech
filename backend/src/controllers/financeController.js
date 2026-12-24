@@ -148,8 +148,8 @@ async function financialDashboard(req, res, next) {
       mobileMoneyReceived,
       totalExpensesPaid: paidExpenses,
       unpaidExpenses,
-      accountsReceivable: Number(arRows[0]?.total || 0),
-      accountsPayable: Number(apRows[0]?.total || 0),
+      accountsReceivable: Number(arRows[0] && arRows[0].total ? arRows[0].total : 0),
+      accountsPayable: Number(apRows[0] && apRows[0].total ? apRows[0].total : 0),
     });
   } catch (err) { next(err); }
 }

@@ -57,7 +57,7 @@ const saleCreate = async (req, res, next) => {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           saleNumber, customer_id || null, sale_date, subtotal, discountAmount, taxAmount,
-          deliveryFee, totalAmount, 0, paymentStatus,
+          deliveryFee, totalAmount, 0, payment_method || "Cash", paymentStatus,
           amountPaid, remainingBalance, req.user.id,
         ]
       );
@@ -96,9 +96,13 @@ const saleCreate = async (req, res, next) => {
       }
 
       await conn.query("UPDATE sales SET cogs = ? WHERE id = ?", [Number(totalCogs.toFixed(2)), saleId]);
-      const customerName = customer_id
-        ? (await conn.query(`SELECT CONCAT(first_name, ' ', last_name) as name FROM customers WHERE id = ?`, [customer_id]))[0][0]?.name || "Customer"
-        : "Walk-in Customer";
+      let customerName = "Walk-in Customer";
+      if (customer_id) {
+        const [custRows] = await conn.query(`SELECT CONCAT(first_name, ' ', last_name) as name FROM customers WHERE id = ?`, [customer_id]);
+        if (custRows && custRows[0] && custRows[0].name) {
+          customerName = custRows[0].name;
+        }
+      }
       try {
         await conn.query(
           `INSERT INTO income_transactions
