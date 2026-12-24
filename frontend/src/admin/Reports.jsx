@@ -3,15 +3,7 @@ import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { FileText, Calendar, Search, TrendingUp, BarChart3, DollarSign } from "lucide-react";
 import { formatCurrency } from "../utils/badge";
-import html2pdf from "html2pdf.js";
-
-const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-}[character]));
+import { jsPDF } from "jspdf";
 
 const AdminReports = () => {
   const [report, setReport] = useState(null);
@@ -76,65 +68,100 @@ const AdminReports = () => {
 
   const exportPDF = () => {
     if (!report) return;
-    const reportData = report.summary || report;
-    const reportTitle = `${type.replace(/-/g, " ")} Report`;
-    const summaryRows = Object.entries(reportData)
-      .map(([key, value]) => {
+    try {
+      const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+      const margin = 14;
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const contentWidth = pageWidth - margin * 2;
+      let y = margin;
+
+      const ensureSpace = (height) => {
+        if (y + height > pageHeight - margin) {
+          pdf.addPage();
+          y = margin;
+        }
+      };
+
+      const addHeading = (text) => {
+        ensureSpace(12);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(12);
+        pdf.setTextColor(23, 43, 58);
+        pdf.text(text, margin, y);
+        y += 8;
+      };
+
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(18);
+      pdf.setTextColor(23, 43, 58);
+      pdf.text(`MicroTech Computers - ${type.replace(/-/g, " ")} Report`, margin, y);
+      y += 8;
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(9);
+      pdf.setTextColor(82, 101, 121);
+      pdf.text(`Generated: ${new Date().toLocaleString()}`, margin, y);
+      y += 7;
+
+      addHeading("Report Summary");
+      const summary = report.summary || report;
+      Object.entries(summary).forEach(([key, value]) => {
         const displayValue = typeof value === "object" && value !== null
           ? JSON.stringify(value)
-          : value;
-        return `<tr><th>${escapeHtml(key.replace(/_/g, " "))}</th><td>${escapeHtml(displayValue)}</td></tr>`;
-      })
-      .join("");
-    const productRows = type === "sales" && Array.isArray(report.items)
-      ? report.items.map((item) => `
-          <tr>
-            <td>${escapeHtml(item.product_name || item.product_type || item.name || "Unknown product")}</td>
-            <td class="numeric">${escapeHtml(item.quantity ?? 0)}</td>
-            <td class="numeric">${escapeHtml(formatCurrency(Number(item.unit_price) || 0))}</td>
-            <td class="numeric">${escapeHtml(formatCurrency(Number(item.total_price) || 0))}</td>
-            <td class="numeric">${escapeHtml(formatCurrency(Number(item.cost_of_goods) || 0))}</td>
-            <td class="numeric">${escapeHtml(formatCurrency(Number(item.gross_profit) || 0))}</td>
-          </tr>
-        `).join("")
-      : "";
+          : String(value ?? "");
+        const labelLines = pdf.splitTextToSize(key.replace(/_/g, " "), 48);
+        const valueLines = pdf.splitTextToSize(displayValue, contentWidth - 54);
+        const lineCount = Math.max(labelLines.length, valueLines.length);
+        const rowHeight = lineCount * 4.5 + 3;
+        ensureSpace(rowHeight);
 
-    const container = document.createElement("div");
-    container.style.position = "fixed";
-    container.style.left = "-9999px";
-    container.innerHTML = `
-      <div style="color:#172b3a;font-family:Arial,sans-serif;font-size:12px;width:794px;padding:24px;">
-        <h1 style="margin:0 0 6px;font-size:20px;text-transform:capitalize;">MicroTech Computers - ${escapeHtml(reportTitle)}</h1>
-        <p style="margin:0 0 20px;color:#526579;">Generated: ${escapeHtml(new Date().toLocaleString())}</p>
-        <h2 style="margin:20px 0 8px;font-size:15px;">Report Summary</h2>
-        <table style="width:100%;border-collapse:collapse;margin-bottom:18px;"><tbody>${summaryRows}</tbody></table>
-        ${type === "sales" ? `
-          <h2 style="margin:20px 0 8px;font-size:15px;">Products Sold</h2>
-          <table style="width:100%;border-collapse:collapse;margin-bottom:18px;">
-            <thead><tr><th style="border:1px solid #cbd5e1;padding:8px;background:#e8f9ff;text-transform:capitalize;">Product Name</th><th class="numeric" style="border:1px solid #cbd5e1;padding:8px;background:#e8f9ff;text-align:right;">Quantity</th><th class="numeric" style="border:1px solid #cbd5e1;padding:8px;background:#e8f9ff;text-align:right;">Unit Price</th><th class="numeric" style="border:1px solid #cbd5e1;padding:8px;background:#e8f9ff;text-align:right;">Total Price</th><th class="numeric" style="border:1px solid #cbd5e1;padding:8px;background:#e8f9ff;text-align:right;">Cost of Goods</th><th class="numeric" style="border:1px solid #cbd5e1;padding:8px;background:#e8f9ff;text-align:right;">Gross Profit</th></tr></thead>
-            <tbody>${productRows || '<tr><td colspan="6" style="border:1px solid #cbd5e1;padding:8px;">No product detail rows are available for this period.</td></tr>'}</tbody>
-          </table>
-        ` : ""}
-      </div>
-    `;
-    document.body.appendChild(container);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(9);
+        pdf.setTextColor(82, 101, 121);
+        pdf.text(labelLines, margin, y);
+        pdf.setFont("helvetica", "normal");
+        pdf.setTextColor(23, 43, 58);
+        pdf.text(valueLines, margin + 54, y);
+        y += rowHeight;
+        pdf.setDrawColor(226, 232, 240);
+        pdf.line(margin, y - 1, pageWidth - margin, y - 1);
+      });
 
-    html2pdf()
-        .set({
-          margin: 10,
-          filename: `${type}-report-${new Date().toISOString().slice(0, 10)}.pdf`,
-          image: { type: "jpeg", quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true },
-          jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-        })
-        .from(container.firstChild)
-        .save()
-        .then(() => {
-          document.body.removeChild(container);
-        })
-        .catch(() => {
-          document.body.removeChild(container);
-        });
+      if (type === "sales") {
+        y += 4;
+        addHeading("Products Sold");
+        const items = Array.isArray(report.items) ? report.items : [];
+        if (!items.length) {
+          pdf.setFont("helvetica", "normal");
+          pdf.setFontSize(9);
+          pdf.text("No product detail rows are available for this period.", margin, y);
+        } else {
+          items.forEach((item) => {
+            const details = [
+              item.product_name || item.product_type || item.name || "Unknown product",
+              `Quantity: ${item.quantity ?? 0}`,
+              `Unit price: ${formatCurrency(Number(item.unit_price) || 0)}`,
+              `Total: ${formatCurrency(Number(item.total_price) || 0)}`,
+              `Cost: ${formatCurrency(Number(item.cost_of_goods) || 0)}`,
+              `Gross profit: ${formatCurrency(Number(item.gross_profit) || 0)}`,
+            ].join(" | ");
+            const lines = pdf.splitTextToSize(details, contentWidth);
+            const rowHeight = lines.length * 4.5 + 4;
+            ensureSpace(rowHeight);
+            pdf.setFont("helvetica", "normal");
+            pdf.setFontSize(8);
+            pdf.setTextColor(23, 43, 58);
+            pdf.text(lines, margin, y);
+            y += rowHeight;
+          });
+        }
+      }
+
+      pdf.save(`${type}-report-${new Date().toISOString().slice(0, 10)}.pdf`);
+    } catch (error) {
+      console.error("Failed to export report PDF", error);
+      alert("Failed to export PDF. Please try again.");
+    }
   };
 
   const exportExcel = () => {
@@ -289,8 +316,8 @@ const AdminReports = () => {
                 <p className="text-sm text-gray-500">Print or save this report as PDF, or download it as Excel (CSV).</p>
               </div>
               <div className="flex items-center gap-3 w-full sm:w-auto">
-                <button onClick={exportPDF} className="btn-outline flex-1 sm:flex-none">Export PDF</button>
-                <button onClick={exportExcel} className="btn-primary flex-1 sm:flex-none">Export Excel</button>
+                <button type="button" onClick={exportPDF} className="btn-outline flex-1 sm:flex-none">Export PDF</button>
+                <button type="button" onClick={exportExcel} className="btn-primary flex-1 sm:flex-none">Export Excel</button>
               </div>
             </div>
           </div>
