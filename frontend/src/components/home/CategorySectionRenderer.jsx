@@ -55,7 +55,7 @@ const CategorySectionRenderer = ({ section, settings }) => {
                 key={category.id}
                 className="w-56 flex-none snap-start group cursor-pointer sm:w-60 lg:w-64"
               >
-                <Link to={`/products?category=${category.slug || category.id}`} className="block">
+                <Link to={`/products?category=${category.id}`} className="block">
                   <div className="w-full h-48 rounded-2xl bg-[#102536] border border-[#079FE8]/10 overflow-hidden mb-4 group-hover:border-[#079FE8]/50 transition-all flex items-center justify-center">
                     {category.image_url ? (
                       <img src={getImageUrl(category.image_url)} alt={category.name} className="w-full h-full object-contain p-4" />

@@ -36,7 +36,7 @@ const HeroSectionRenderer = ({ section, settings }) => {
     : mainHeading;
 
   return (
-    <section className="relative isolate min-h-[700px] flex items-center justify-center overflow-hidden">
+    <section className="customer-hero relative isolate min-h-[700px] flex items-center justify-center overflow-hidden">
       {bannerImage ? (
         <>
           <picture className="absolute inset-0 z-0 block">
