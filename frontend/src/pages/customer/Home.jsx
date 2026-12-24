@@ -56,9 +56,16 @@ const Home = () => {
       ? banners.map((b) => ({ item_type: "banner", ...b }))
       : [];
 
-    return sections.map((section) => {
-      if (section.items && section.items.length > 0) return section;
+    const enrichedSections = sections.map((section) => {
       const key = section.section_key || "";
+      if (
+        key === "hero" &&
+        bannerRefs.length &&
+        !(section.items || []).some((item) => item.item_type === "banner")
+      ) {
+        return { ...section, items: [...bannerRefs, ...(section.items || [])] };
+      }
+      if (section.items && section.items.length > 0) return section;
 
       // Hero: if banners exist, attach them so hero renders full-width banner
       if (key === "hero" && bannerRefs.length) {
@@ -73,6 +80,15 @@ const Home = () => {
       }
       return section;
     });
+
+    if (
+      bannerRefs.length &&
+      !enrichedSections.some((section) => section.section_key === "hero")
+    ) {
+      return [{ id: "homepage-banner-hero", section_key: "hero", items: bannerRefs }, ...enrichedSections];
+    }
+
+    return enrichedSections;
   };
 
   const sections = data?.sections || [];

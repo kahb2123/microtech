@@ -73,7 +73,7 @@ app.use("/uploads", (req, res, next) => {
   }
   next();
 });
-app.use("/uploads", express.static(uploadDirectory));
+app.use("/uploads", express.static(uploadDirectory, { maxAge: "1y", immutable: true }));
 app.use("/uploads", (req, res, next) => {
   if (req.method !== "GET" && req.method !== "HEAD") return next();
   if (!/\.(?:avif|gif|jpe?g|png|svg|webp)$/i.test(req.path)) return next();

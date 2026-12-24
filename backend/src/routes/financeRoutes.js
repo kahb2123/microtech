@@ -1,14 +1,14 @@
-const router = require("express").Router();
+const express = require("express");
+const router = express.Router();
 const { authenticate, authorizeRoles } = require("../middleware/auth");
-const { financeOverview, incomeList, incomeCreate, expenseCategoryList, expenseList, expenseCreate, profitLoss, cashFlow } = require("../controllers/financeController");
+const financeController = require("../controllers/financeController");
 
-router.get("/overview", authenticate, authorizeRoles("Super Admin","Administrator","Accountant"), financeOverview);
-router.get("/income", authenticate, authorizeRoles("Super Admin","Administrator","Accountant"), incomeList);
-router.post("/income", authenticate, authorizeRoles("Super Admin","Administrator","Accountant"), incomeCreate);
-router.get("/expense-categories", authenticate, authorizeRoles("Super Admin","Administrator","Accountant"), expenseCategoryList);
-router.get("/expenses", authenticate, authorizeRoles("Super Admin","Administrator","Accountant"), expenseList);
-router.post("/expenses", authenticate, authorizeRoles("Super Admin","Administrator","Accountant"), expenseCreate);
-router.get("/profit-loss", authenticate, authorizeRoles("Super Admin","Administrator","Accountant"), profitLoss);
-router.get("/cash-flow", authenticate, authorizeRoles("Super Admin","Administrator","Accountant"), cashFlow);
+router.get("/income", authenticate, financeController.listIncome);
+router.post("/income", authenticate, authorizeRoles("Super Admin", "Administrator"), financeController.createIncome);
+router.get("/expenses", authenticate, financeController.listExpenses);
+router.post("/expenses", authenticate, financeController.createExpense);
+router.get("/dashboard", authenticate, financeController.financialDashboard);
+router.get("/reports", authenticate, financeController.financialReports);
+router.post("/auto-income", authenticate, financeController.createAutoIncome);
 
 module.exports = router;

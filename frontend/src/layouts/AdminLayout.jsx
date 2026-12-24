@@ -22,7 +22,7 @@ const adminLinks = [
   { name: "Purchases", href: "/admin/purchases", icon: <CreditCard size={20} />, permission: "manage_purchases" },
   { name: "Suppliers", href: "/admin/suppliers", icon: <Users size={20} />, permission: "manage_suppliers" },
   { name: "Customers", href: "/admin/customers", icon: <Users size={20} />, permission: "manage_customers" },
-  { name: "Finance", href: "/admin/finance", icon: <DollarSign size={20} />, permission: "manage_finance" },
+  { name: "Financial Management", href: "/admin/finance", icon: <DollarSign size={20} />, permission: "manage_finance" },
   { name: "Reports", href: "/admin/reports", icon: <Shield size={20} />, permission: "view_reports" },
   { name: "Contacts", href: "/admin/contacts", icon: <Mail size={20} />, permission: "manage_contacts" },
   { name: "Homepage Management", href: "/admin/homepage", icon: <Settings size={20} />, permission: "manage_homepage" },
@@ -74,19 +74,58 @@ const AdminLayout = ({ children }) => {
             </button>
           </div>
           <nav className="flex-1 px-4 py-4 space-y-1 overflow-y-auto">
-            {visibleLinks.map((link) => (
-              <Link
-                key={link.name}
-                to={link.href}
-                onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                  location.pathname === link.href ? "bg-primary text-white" : "text-white/90 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                {link.icon}
-                {t(link.name)}
-              </Link>
-            ))}
+            {visibleLinks.map((link) => {
+              if (link.group) {
+                const activeChild = location.pathname.startsWith(link.href) || link.children.some((c) => location.pathname === c.href);
+                return (
+                  <div key={link.name} className="mb-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigate(link.href);
+                        setSidebarOpen(false);
+                      }}
+                      className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                        activeChild ? "bg-primary text-white" : "text-white/90 hover:bg-white/10"
+                      }`}
+                    >
+                      {link.icon}
+                      <span>{t(link.name)}</span>
+                    </button>
+                    <div className="ml-8 space-y-0.5">
+                      {link.children.map((child) => (
+                        <Link
+                          key={child.name}
+                          to={child.href}
+                          onClick={() => setSidebarOpen(false)}
+                          className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                            location.pathname === child.href ? "bg-primary text-white" : "text-white/80 hover:bg-white/10 hover:text-white"
+                          }`}
+                        >
+                          {child.icon}
+                          {t(child.name)}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <Link
+                  key={link.name}
+                  to={link.href}
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                    location.pathname === link.href || (link.href === "/admin/finance" && location.pathname.startsWith("/admin/finance/"))
+                      ? "bg-primary text-white"
+                      : "text-white/90 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  {link.icon}
+                  {t(link.name)}
+                </Link>
+              );
+            })}
           </nav>
           <div className="border-t border-white/20 p-4">
             <button onClick={handleLogout} className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[#F8FAFC] hover:bg-white/10 transition-colors">

@@ -127,8 +127,10 @@ const productGet = async (req, res, next) => {
     );
     if (!rows.length) return error(res, "Product not found", 404);
     const product = rows[0];
-    const [images] = await query("SELECT * FROM product_images WHERE product_id = ? ORDER BY sort_order ASC, is_primary DESC", [product.id]);
-    const [specs] = await query("SELECT * FROM product_specifications WHERE product_id = ? ORDER BY id ASC", [product.id]);
+    const [[images], [specs]] = await Promise.all([
+      query("SELECT * FROM product_images WHERE product_id = ? ORDER BY sort_order ASC, is_primary DESC", [product.id]),
+      query("SELECT * FROM product_specifications WHERE product_id = ? ORDER BY id ASC", [product.id]),
+    ]);
     return success(res, { ...product, images, specifications: specs });
   } catch (err) { next(err); }
 };

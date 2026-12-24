@@ -3,7 +3,7 @@ import { getImageUrl } from "../utils/imageUrl";
 
 const PLACEHOLDER_IMAGE = "/product-placeholder.svg";
 
-const ProductImage = ({ src, alt = "", className = "" }) => {
+const ProductImage = ({ src, alt = "", className = "", loading }) => {
   const [imageSrc, setImageSrc] = useState(getImageUrl(src) || PLACEHOLDER_IMAGE);
 
   useEffect(() => {
@@ -15,6 +15,7 @@ const ProductImage = ({ src, alt = "", className = "" }) => {
       src={imageSrc}
       alt={alt}
       className={className}
+      loading={loading}
       onError={() => setImageSrc(PLACEHOLDER_IMAGE)}
     />
   );

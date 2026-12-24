@@ -17,6 +17,7 @@ const ProductDetails = () => {
   const [qty, setQty] = useState(1);
   const [selectedImage, setSelectedImage] = useState(0);
   const [relatedProducts, setRelatedProducts] = useState([]);
+  const [loadingRelated, setLoadingRelated] = useState(false);
   const { add } = useCart();
   const { t } = useLanguage();
 
@@ -25,6 +26,7 @@ const ProductDetails = () => {
     setLoading(true);
     setProduct(null);
     setRelatedProducts([]);
+    setLoadingRelated(false);
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
 
     const getProducts = (response) => {
@@ -35,16 +37,28 @@ const ProductDetails = () => {
     };
 
     const loadProduct = async () => {
+      let currentProduct = null;
       try {
         const response = await API.get(`/products/${id}`);
-        const currentProduct = response.data?.data;
         if (!active) return;
 
+        currentProduct = response.data?.data || null;
         setProduct(currentProduct);
         setSelectedImage(0);
+      } catch (error) {
+        if (active) {
+          console.error("Failed to load product details", error);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
 
+      if (!active || !currentProduct) return;
+
+      setLoadingRelated(true);
+      try {
         let related = [];
-        if (currentProduct?.category_id) {
+        if (currentProduct.category_id) {
           try {
             const relatedResponse = await API.get(
               `/products/public?category=${encodeURIComponent(currentProduct.category_id)}&limit=12&sort=created_at&order=DESC`
@@ -69,11 +83,9 @@ const ProductDetails = () => {
 
         if (active) setRelatedProducts(related.slice(0, 4));
       } catch (error) {
-        if (active) {
-          console.error("Failed to load product details", error);
-        }
+        if (active) console.error("Failed to load recommended products", error);
       } finally {
-        if (active) setLoading(false);
+        if (active) setLoadingRelated(false);
       }
     };
 
@@ -136,7 +148,7 @@ const ProductDetails = () => {
               <div className="relative group">
                 {mainImage ? (
                   <div className="relative aspect-video overflow-hidden rounded-2xl bg-[#0B1D2B] border border-[#19384B]">
-                    <ProductImage src={mainImage} alt={product.name} className="w-full h-full object-contain transition-transform duration-700 ease-out group-hover:scale-105" fit="contain" />
+                    <ProductImage src={mainImage} alt={product.name} className="w-full h-full object-contain transition-transform duration-700 ease-out group-hover:scale-105" fit="contain" loading="eager" />
                   </div>
                 ) : (
                   <div className="aspect-video bg-[#0B1D2B] rounded-2xl border border-[#19384B] flex items-center justify-center">
@@ -154,7 +166,7 @@ const ProductDetails = () => {
                         className={`aspect-square w-20 shrink-0 snap-start rounded-xl overflow-hidden border-2 ${selectedImage === i ? "border-[#079FE8]" : "border-transparent"} cursor-pointer hover:border-[#079FE8] transition-all`}
                         onClick={() => setSelectedImage(i)}
                       >
-                        <ProductImage src={img.image_url} alt="" className="w-full h-full object-cover" fit="cover" />
+                        <ProductImage src={img.image_url} alt="" className="w-full h-full object-cover" fit="cover" loading="lazy" />
                       </button>
                     ))}
                   </div>
@@ -225,6 +237,8 @@ const ProductDetails = () => {
           <h2 className="text-2xl font-bold text-white mb-8 text-center">{t("Related Products")}</h2>
           {relatedProducts.length > 0 ? (
             <ProductGrid products={relatedProducts} />
+          ) : loadingRelated ? (
+            <p className="text-center text-[#A9B9C7]">Loading related products...</p>
           ) : (
             <p className="text-center text-[#A9B9C7]">{t("No related products available.")}</p>
           )}

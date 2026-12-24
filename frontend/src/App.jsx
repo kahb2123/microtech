@@ -31,8 +31,11 @@ import AdminSales from "./admin/Sales";
 import AdminPurchases from "./admin/Purchases";
 import AdminSuppliers from "./admin/Suppliers";
 import AdminCustomers from "./admin/Customers";
-import AdminFinance from "./admin/Finance";
 import AdminReports from "./admin/Reports";
+import AdminFinancialManagement from "./admin/finance/FinancialManagement";
+import AdminIncome from "./admin/finance/Income";
+import AdminExpenses from "./admin/finance/Expenses";
+import AdminFinancialReports from "./admin/finance/FinancialReports";
 import AdminStaff from "./admin/Staff";
 import AdminRoles from "./admin/Roles";
 import AdminContacts from "./admin/Contacts";
@@ -132,7 +135,12 @@ const App = () => {
                       <Route path="purchases" element={<AdminPurchases />} />
                       <Route path="suppliers" element={<AdminSuppliers />} />
                       <Route path="customers" element={<AdminCustomers />} />
-                      <Route path="finance" element={<AdminFinance />} />
+                      <Route path="finance" element={<AdminFinancialManagement />}>
+                        <Route index element={<Navigate to="income" replace />} />
+                        <Route path="income" element={<AdminIncome />} />
+                        <Route path="expenses" element={<AdminExpenses />} />
+                        <Route path="reports" element={<AdminFinancialReports />} />
+                      </Route>
                       <Route path="reports" element={<AdminReports />} />
                       <Route path="users" element={<AdminStaff />} />
                       <Route path="roles" element={<AdminRoles />} />
