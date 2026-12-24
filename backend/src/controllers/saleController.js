@@ -99,24 +99,36 @@ const saleCreate = async (req, res, next) => {
       const customerName = customer_id
         ? (await conn.query(`SELECT CONCAT(first_name, ' ', last_name) as name FROM customers WHERE id = ?`, [customer_id]))[0][0]?.name || "Customer"
         : "Walk-in Customer";
-      await conn.query(
-        `INSERT INTO income_transactions
-          (transaction_id, income_source, reference_type, reference_id, customer_name, description, amount, payment_method, payment_status, transaction_date, transaction_type, income_category, created_by)
-         VALUES (?, 'Product Sales', 'sale', ?, ?, 'Product sale', ?, ?, ?, ?, 'System Generated', 'Product Sales', ?)`,
-        [`INC-SAL${saleId}`, saleId, customerName, totalAmount, payment_method || 'Cash', paymentStatus, sale_date, req.user.id]
-      );
-      await conn.query(
-        `INSERT INTO income_records
-          (reference_type, reference_id, category, description, amount, income_date, payment_method, customer_id, recorded_by)
-         VALUES ('sale', ?, 'Product Sales', 'Product sale', ?, ?, ?, ?, ?)`,
-        [saleId, totalAmount, sale_date, payment_method || null, customer_id || null, req.user.id]
-      );
-      await conn.query(
-        `INSERT INTO financial_transactions
-          (account_id, transaction_type, amount, reference_type, reference_id, description, transaction_date, recorded_by)
-         VALUES ((SELECT id FROM accounts WHERE type = 'Cash' LIMIT 1), 'Receipt', ?, 'sale', ?, 'Sale receipt', ?, ?)`,
-        [amountPaid, saleId, sale_date, req.user.id]
-      );
+      try {
+        await conn.query(
+          `INSERT INTO income_transactions
+            (transaction_id, income_source, reference_type, reference_id, customer_name, description, amount, payment_method, payment_status, transaction_date, transaction_type, income_category, created_by)
+           VALUES (?, 'Product Sales', 'sale', ?, ?, 'Product sale', ?, ?, ?, ?, 'System Generated', 'Product Sales', ?)`,
+          [`INC-SAL${saleId}`, saleId, customerName, totalAmount, payment_method || 'Cash', paymentStatus, sale_date, req.user.id]
+        );
+      } catch (incomeErr) {
+        console.error("Auto income recording failed (non-fatal):", incomeErr.message);
+      }
+      try {
+        await conn.query(
+          `INSERT INTO income_records
+            (reference_type, reference_id, category, description, amount, income_date, payment_method, customer_id, recorded_by)
+           VALUES ('sale', ?, 'Product Sales', 'Product sale', ?, ?, ?, ?, ?)`,
+          [saleId, totalAmount, sale_date, payment_method || null, customer_id || null, req.user.id]
+        );
+      } catch (recordsErr) {
+        console.error("Income records insert failed (non-fatal):", recordsErr.message);
+      }
+      try {
+        await conn.query(
+          `INSERT INTO financial_transactions
+            (account_id, transaction_type, amount, reference_type, reference_id, description, transaction_date, recorded_by)
+           VALUES ((SELECT id FROM accounts WHERE type = 'Cash' LIMIT 1), 'Receipt', ?, 'sale', ?, 'Sale receipt', ?, ?)`,
+          [amountPaid, saleId, sale_date, req.user.id]
+        );
+      } catch (ftErr) {
+        console.error("Financial transactions insert failed (non-fatal):", ftErr.message);
+      }
     });
     return success(res, createdSale, "Sale completed and inventory updated", 201);
   } catch (err) { next(err); }
