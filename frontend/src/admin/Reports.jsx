@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import LocalizedText from "../components/LocalizedText";
 import API from "../services/api";
 import { FileText, Calendar, Search, TrendingUp, BarChart3, DollarSign } from "lucide-react";
-import { formatCurrency } from "../utils/badge";
+import html2pdf from "html2pdf.js";
 
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
   "&": "&amp;",
@@ -118,9 +118,7 @@ const AdminReports = () => {
     `;
     document.body.appendChild(container);
 
-    import("html2pdf.js").then((mod) => {
-      const html2pdf = mod.default || mod;
-      html2pdf()
+    html2pdf()
         .set({
           margin: 10,
           filename: `${type}-report-${new Date().toISOString().slice(0, 10)}.pdf`,
@@ -136,7 +134,6 @@ const AdminReports = () => {
         .catch(() => {
           document.body.removeChild(container);
         });
-    });
   };
 
   const exportExcel = () => {
