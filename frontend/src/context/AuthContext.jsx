@@ -64,6 +64,15 @@ export const AuthProvider = ({ children }) => {
     delete API.defaults.headers.common["Authorization"];
   };
 
+  const updateUser = (updates) => {
+    setUser((currentUser) => {
+      if (!currentUser) return currentUser;
+      const updatedUser = { ...currentUser, ...updates };
+      sessionStorage.setItem("user", JSON.stringify(updatedUser));
+      return updatedUser;
+    });
+  };
+
   const hasPermission = (permission) => {
     if (!user) return false;
     return user.permissions && user.permissions.includes(permission);
@@ -79,6 +88,7 @@ export const AuthProvider = ({ children }) => {
     loading,
     login,
     logout,
+    updateUser,
     isAuthenticated: !!user,
     hasPermission,
     hasRole,

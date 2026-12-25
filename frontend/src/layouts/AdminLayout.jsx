@@ -1,10 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
-import { Menu, X, LogOut, BarChart3, Package, ShoppingCart, CreditCard, Users, Shield, ShieldCheck, Bell, TrendingUp, DollarSign, Building2, HardDrive, Mail, Monitor, Layout, Image, FileText, Eye, Settings, Plus, RotateCw } from "lucide-react";
+import { Menu, X, LogOut, BarChart3, Package, ShoppingCart, CreditCard, Users, Shield, ShieldCheck, Bell, TrendingUp, DollarSign, Building2, HardDrive, Mail, Monitor, Layout, Image, FileText, Eye, Settings, Plus, RotateCw, Camera, KeyRound, ChevronDown } from "lucide-react";
 import { formatCurrency } from "../utils/badge";
 import { useLanguage } from "../context/LanguageContext";
+import { getImageUrl } from "../utils/imageUrl";
 
 const adminLinks = [
   { name: "Dashboard", href: "/admin", icon: <BarChart3 size={20} />, permission: "view_dashboard" },
@@ -27,9 +28,18 @@ const adminLinks = [
 ];
 
 const AdminLayout = ({ children }) => {
-  const { user, logout, hasPermission } = useAuth();
+  const { user, logout, hasPermission, updateUser } = useAuth();
   const { language, t, toggleLanguage } = useLanguage();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({ current_password: "", new_password: "", confirm_password: "" });
+  const [passwordError, setPasswordError] = useState("");
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [avatarSaving, setAvatarSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState("");
+  const profileRef = useRef(null);
+  const avatarInputRef = useRef(null);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -45,9 +55,69 @@ const AdminLayout = ({ children }) => {
     setSidebarOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    const closeProfileMenu = (event) => {
+      if (profileRef.current && !profileRef.current.contains(event.target)) setProfileMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeProfileMenu);
+    return () => document.removeEventListener("pointerdown", closeProfileMenu);
+  }, []);
+
   const handleLogout = () => {
     logout();
     navigate("/admin/login");
+  };
+
+  const handleAvatarChange = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setProfileMessage(t("Please choose an image file."));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProfileMessage(t("Profile photo must be 5 MB or smaller."));
+      return;
+    }
+
+    setAvatarSaving(true);
+    setProfileMessage("");
+    const formData = new FormData();
+    formData.append("avatar", file);
+    try {
+      const response = await API.put("/auth/avatar", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      updateUser({ avatar_url: response.data.data?.avatar_url });
+      setProfileMessage(t("Profile photo updated."));
+    } catch (error) {
+      setProfileMessage(error.response?.data?.message || t("Could not update profile photo."));
+    } finally {
+      setAvatarSaving(false);
+    }
+  };
+
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+    setPasswordError("");
+    if (passwordForm.new_password !== passwordForm.confirm_password) {
+      setPasswordError(t("New passwords do not match."));
+      return;
+    }
+    setPasswordSaving(true);
+    try {
+      await API.put("/auth/password", {
+        current_password: passwordForm.current_password,
+        new_password: passwordForm.new_password,
+      });
+      setPasswordForm({ current_password: "", new_password: "", confirm_password: "" });
+      setPasswordModalOpen(false);
+    } catch (error) {
+      setPasswordError(error.response?.data?.message || t("Could not change password."));
+    } finally {
+      setPasswordSaving(false);
+    }
   };
 
   return (
@@ -158,14 +228,66 @@ const AdminLayout = ({ children }) => {
               <Bell size={20} />
               <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>
             </button>
-            <div className="flex items-center gap-3 px-2 py-1 rounded-lg hover:bg-white/20 transition-colors">
-              <div className="text-right hidden sm:block">
-                <p className="text-sm font-semibold text-slate-900">{user?.name || t("Admin User")}</p>
-                <p className="text-xs text-slate-800 capitalize">{t(user?.role_id === 1 ? "Super Admin" : "Staff")}</p>
-              </div>
-              <div className="w-8 h-8 rounded-full bg-white border border-sky-200 flex items-center justify-center text-primary text-xs font-bold">
-                {user?.name?.charAt(0) || "A"}
-              </div>
+            <div className="relative" ref={profileRef}>
+              <button
+                type="button"
+                aria-label={t("Open profile menu")}
+                aria-expanded={profileMenuOpen}
+                onClick={() => {
+                  setProfileMenuOpen((open) => !open);
+                  setProfileMessage("");
+                }}
+                className="flex items-center gap-3 rounded-lg px-2 py-1 transition-colors hover:bg-white/20"
+              >
+                <div className="text-right hidden sm:block">
+                  <p className="text-sm font-semibold text-slate-900">{user?.name || t("Admin User")}</p>
+                  <p className="text-xs text-slate-800 capitalize">{t(user?.role_name || "Staff")}</p>
+                </div>
+                <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-sky-200 bg-white text-xs font-bold text-primary">
+                  {user?.avatar_url
+                    ? <img src={getImageUrl(user.avatar_url)} alt="" className="h-full w-full object-cover" />
+                    : user?.name?.charAt(0) || "A"}
+                </span>
+                <ChevronDown size={16} className="text-slate-700" />
+              </button>
+              {profileMenuOpen && (
+                <div className="absolute right-0 top-full z-30 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
+                  <div className="mb-3 border-b border-slate-100 px-2 pb-3">
+                    <p className="font-semibold text-slate-900">{user?.name || t("Admin User")}</p>
+                    <p className="truncate text-xs text-slate-500">{user?.email}</p>
+                    <p className="mt-1 text-xs text-slate-500">{t(user?.role_name || "Staff")}</p>
+                  </div>
+                  <input
+                    ref={avatarInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    className="hidden"
+                    onChange={handleAvatarChange}
+                  />
+                  <button
+                    type="button"
+                    disabled={avatarSaving}
+                    onClick={() => avatarInputRef.current?.click()}
+                    className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    <Camera size={17} />
+                    {avatarSaving ? t("Uploading...") : t("Upload profile photo")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPasswordError("");
+                      setPasswordModalOpen(true);
+                      setProfileMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+                  >
+                    <KeyRound size={17} />
+                    {t("Change password")}
+                  </button>
+                  {profileMessage && <p role="status" className="px-3 pt-2 text-xs text-slate-600">{profileMessage}</p>}
+                </div>
+              )}
             </div>
           </div>
         </header>
@@ -174,6 +296,64 @@ const AdminLayout = ({ children }) => {
           {children}
         </main>
       </div>
+      {passwordModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="change-password-title" className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <div className="mb-5 flex items-center justify-between">
+              <h2 id="change-password-title" className="text-lg font-semibold text-slate-900">{t("Change password")}</h2>
+              <button type="button" aria-label={t("Close")} onClick={() => setPasswordModalOpen(false)} className="rounded p-1 text-slate-500 hover:bg-slate-100">
+                <X size={20} />
+              </button>
+            </div>
+            <form onSubmit={handlePasswordChange} className="space-y-4">
+              <label className="block text-sm font-medium text-slate-700">
+                {t("Current password")}
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={passwordForm.current_password}
+                  onChange={(event) => setPasswordForm({ ...passwordForm, current_password: event.target.value })}
+                  className="input mt-1"
+                />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                {t("New password")}
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                  value={passwordForm.new_password}
+                  onChange={(event) => setPasswordForm({ ...passwordForm, new_password: event.target.value })}
+                  className="input mt-1"
+                />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                {t("Confirm new password")}
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                  value={passwordForm.confirm_password}
+                  onChange={(event) => setPasswordForm({ ...passwordForm, confirm_password: event.target.value })}
+                  className="input mt-1"
+                />
+              </label>
+              {passwordError && <p role="alert" className="text-sm text-red-600">{passwordError}</p>}
+              <div className="flex justify-end gap-3 pt-2">
+                <button type="button" onClick={() => setPasswordModalOpen(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">
+                  {t("Cancel")}
+                </button>
+                <button type="submit" disabled={passwordSaving} className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60">
+                  {passwordSaving ? t("Saving...") : t("Update password")}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </div>
   );
 };

@@ -2,13 +2,14 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import API from "../services/api";
 import { useAuth } from "../context/AuthContext";
-import { Mail, Lock, LogIn, Shield, Building2 } from "lucide-react";
+import { Mail, Lock, LogIn, Eye, EyeOff } from "lucide-react";
 import { setToken } from "../services/api";
 import { useLanguage } from "../context/LanguageContext";
 
 const AdminLogin = () => {
   const [form, setForm] = useState({ email: "", password: "" });
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const { login } = useAuth();
   const { language, t, toggleLanguage } = useLanguage();
   const navigate = useNavigate();
@@ -47,23 +48,29 @@ const AdminLogin = () => {
             <label className="label">{t("Email")}</label>
             <div className="relative">
               <Mail size={18} className="absolute left-3 top-3 text-gray-400" />
-              <input className="input pl-10" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="admin@microtech.com" required />
+              <input className="input pl-10" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@example.com" autoComplete="username" required />
             </div>
           </div>
           <div>
             <label className="label">{t("Password")}</label>
             <div className="relative">
               <Lock size={18} className="absolute left-3 top-3 text-gray-400" />
-              <input className="input pl-10" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+              <input className="input pl-10 pr-12" type={showPassword ? "text" : "password"} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="current-password" required />
+              <button
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={t(showPassword ? "Hide password" : "Show password")}
+                aria-pressed={showPassword}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-primary"
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
             </div>
           </div>
           <button type="submit" disabled={loading} className="w-full btn-primary py-3">
             {loading ? <LogIn size={18} className="mr-2 animate-spin" /> : <LogIn size={18} className="mr-2" />} {t("Sign In")}
           </button>
         </form>
-        <p className="mt-6 text-center text-xs text-gray-500">
-          {t("Default: admin@microtech.com / admin123")}
-        </p>
       </div>
     </div>
   );
